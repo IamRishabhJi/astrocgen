@@ -14,9 +14,9 @@ export const AI_STORAGE_KEY = 'astrocgen_ai_cfg_v1';
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const GEMINI_MODELS = [
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Fastest · Recommended)' },
-  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Most Intelligent)' },
-  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash (Stable)' },
-  { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (Legacy)' },
+  { id: 'gemini-flash-lite-latest', label: 'Gemini Flash-Lite Latest (Fast Backup)' },
+  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash (Detailed)' },
+  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Legacy)' },
 ];
 
 export function getAIConfig() {
@@ -112,8 +112,60 @@ function serializeChartForAI(chart) {
 
 const VALID_PLANETS = new Set(['Lagna', ...DISPLAY_PLANET_ORDER]);
 
+async function fetchGeminiModel(model, apiKey, bodyObj, timeoutMs = 12000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify(bodyObj),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const errData = await res.json();
+        msg = errData?.error?.message || msg;
+      } catch { /* ignore */ }
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
+    }
+    return await res.json();
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      const timeoutErr = new Error('Request timed out');
+      timeoutErr.status = 504;
+      throw timeoutErr;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function parseGeminiPayload(rawText) {
+  const trimmed = (rawText || '').trim();
+  if (!trimmed) throw new Error('Empty AI response.');
+  const stripped = trimmed.replace(/^```(?:json)?\s*|\s*```$/gi, '').trim();
+  try {
+    return JSON.parse(stripped);
+  } catch {
+    // Recover readable answer even if model returned partial JSON or plain prose
+    const answerMatch = stripped.match(/"answer"\s*:\s*"((?:\\.|[^"\\])*)"/);
+    const plain = answerMatch ? answerMatch[1].replace(/\\"/g, '"').replace(/\\n/g, ' ') : stripped;
+    return { answer: plain, house: null, planet: null, chartKey: 'd1' };
+  }
+}
+
 /**
  * Call Gemini REST API using x-goog-api-key header, grounded strictly in computed Lahiri chart JSON.
+ * Includes automatic timeout and fast-model fallback so UI never hangs.
  */
 export async function askGeminiWithChart(query, chart, lang = 'en', config = null) {
   const cfg = config || getAIConfig();
@@ -132,51 +184,46 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
     'Respond strictly as JSON with these keys: {"answer": string, "house": integer 1-12 or null, "planet": one of "Lagna","Sun","Moon","Mars","Mercury","Jupiter","Venus","Saturn","Rahu","Ketu" or null, "chartKey": "d1"|"d9"|"d10"}.',
   ].join('\n');
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': cfg.apiKey,
-    },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: `Chart Data (Lahiri Sidereal JSON):\n${JSON.stringify(chartJson)}\n\nUser Question: ${query}` },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.4,
-        maxOutputTokens: 450,
-        responseMimeType: 'application/json',
+  const bodyObj = {
+    systemInstruction: { parts: [{ text: systemPrompt }] },
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { text: `Chart Data (Lahiri Sidereal JSON):\n${JSON.stringify(chartJson)}\n\nUser Question: ${query}` },
+        ],
       },
-    }),
-  });
+    ],
+    generationConfig: {
+      temperature: 0.4,
+      maxOutputTokens: 1024,
+      responseMimeType: 'application/json',
+    },
+  };
 
-  if (!res.ok) {
-    let msg = `HTTP ${res.status}`;
+  // Try user-chosen model first, then fast reliable fallbacks on 404/429/503/timeout
+  const candidates = [...new Set([cfg.model, 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'])];
+  let data = null;
+  let lastErr = null;
+  let usedModel = cfg.model;
+
+  for (const model of candidates) {
     try {
-      const errData = await res.json();
-      msg = errData?.error?.message || msg;
-    } catch { /* ignore */ }
-    throw new Error(msg);
+      data = await fetchGeminiModel(model, cfg.apiKey, bodyObj, 12000);
+      usedModel = model;
+      break;
+    } catch (err) {
+      lastErr = err;
+      const retryable = !err.status || [404, 429, 500, 503, 504].includes(err.status);
+      if (!retryable) throw err;
+    }
   }
 
-  const data = await res.json();
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  if (!rawText) throw new Error('Empty AI response.');
+  if (!data) throw lastErr || new Error('AI request failed.');
 
-  let parsed;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    const cleaned = rawText.replace(/^```json\s*|\s*```$/g, '').trim();
-    parsed = JSON.parse(cleaned);
-  }
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const rawText = parts.map((p) => p.text || '').join('').trim();
+  const parsed = parseGeminiPayload(rawText);
 
   const house = Number.isInteger(parsed.house) && parsed.house >= 1 && parsed.house <= 12
     ? parsed.house
@@ -190,6 +237,7 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
     planet,
     chartKey,
     source: 'gemini',
+    model: usedModel,
   };
 }
 
@@ -856,6 +904,7 @@ export class VoiceKundaliAgent {
     this.onTranscript({ user: clean, agent: '' });
 
     const aiCfg = getAIConfig();
+    let fallbackNotice = '';
     if (aiCfg.apiKey) {
       this.onStateChange({ status: 'thinking' });
       try {
@@ -865,19 +914,24 @@ export class VoiceKundaliAgent {
         return;
       } catch (err) {
         if (currentSession !== this.sessionId) return;
-        // Inform briefly and gracefully fall back to local deterministic Vedic engine
-        this.onStateChange({
-          status: 'error',
-          message: this.lang === 'hi'
-            ? `AI उत्तर नहीं मिल सका (${err.message}). स्थानीय इंजन से उत्तर:`
-            : `AI unavailable (${err.message}) — answering with local chart engine.`,
-        });
+        fallbackNotice = this.lang === 'hi'
+          ? `[AI त्रुटि: ${err.message}] `
+          : `[AI unavailable: ${err.message}] `;
       }
     }
 
     const res = answerVoiceQuestion(clean, chart, this.lang);
-    if (res.isFullReading) this.speakSegments(res.segments);
-    else this.speakSegments([res]);
+    if (res.isFullReading) {
+      this.speakSegments(res.segments);
+    } else {
+      this.speakSegments([{ ...res, text: res.text }]);
+      if (fallbackNotice) {
+        this.onStateChange({
+          status: 'error',
+          message: fallbackNotice.trim(),
+        });
+      }
+    }
   }
 
   startListening(chart) {
