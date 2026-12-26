@@ -16,6 +16,22 @@ const NORTH_HOUSES = {
   12: { cx: 314, cy: 50,  sx: 314, sy: 88  },
 };
 
+// Exact polygonal regions for all 12 bhavas inside the 420x420 North Indian grid (12..408)
+const NORTH_HOUSE_POLYGONS = {
+  1:  '210,12 309,111 210,210 111,111',
+  2:  '12,12 210,12 111,111',
+  3:  '12,12 111,111 12,210',
+  4:  '111,111 210,210 111,309 12,210',
+  5:  '12,210 111,309 12,408',
+  6:  '12,408 111,309 210,408',
+  7:  '111,309 210,210 309,309 210,408',
+  8:  '210,408 309,309 408,408',
+  9:  '408,408 309,309 408,210',
+  10: '210,210 309,111 408,210 309,309',
+  11: '408,12 408,210 309,111',
+  12: '210,12 408,12 309,111',
+};
+
 function escapeXml(str) {
   return String(str)
     .replace(/&/g, '&amp;')
@@ -61,9 +77,17 @@ export function renderNorthIndianChart(chartObj, chartData, chartKey, options = 
     title = 'D1',
     subtitle = 'Rashi',
     selectedPlanet = null,
+    highlightedHouse = null,
     showDegrees = false,
     lang = 'en',
   } = options;
+
+  // Background house highlight polygons (rendered beneath grid lines & labels)
+  let housePolys = '';
+  for (let h = 1; h <= 12; h++) {
+    const isVoiceActive = highlightedHouse === h;
+    housePolys += `<polygon points="${NORTH_HOUSE_POLYGONS[h]}" class="k-house-poly ${h === 1 ? 'is-lagna-poly' : ''} ${isVoiceActive ? 'is-voice-active' : ''}" data-house-poly="${h}" />`;
+  }
 
   let houseNodes = '';
   for (let h = 1; h <= 12; h++) {
@@ -72,6 +96,7 @@ export function renderNorthIndianChart(chartObj, chartData, chartKey, options = 
     const signInfo = SIGN_NAMES[signNum];
     const occupants = [...chartObj.houses[h]];
     const hasHighlight = selectedPlanet && (occupants.includes(selectedPlanet) || (selectedPlanet === 'Lagna' && h === 1));
+    const isVoiceHouse = highlightedHouse === h;
 
     const items = [];
     if (h === 1) {
@@ -108,13 +133,13 @@ export function renderNorthIndianChart(chartObj, chartData, chartKey, options = 
       planetSvg += `
         <g class="k-planet-node ${isSelected ? 'is-selected' : ''}" data-planet="${item.name}" tabindex="0" role="button" aria-label="${escapeXml(item.title)}">
           <title>${escapeXml(item.title)}</title>
-          ${isSelected ? `<rect x="${x - pillW / 2}" y="${y - 11}" width="${pillW}" height="22" rx="4" class="k-highlight-pill" />` : ''}
+          <rect x="${x - pillW / 2}" y="${y - 11}" width="${pillW}" height="22" rx="4" class="k-highlight-pill" />
           <text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" class="${fillClass} ${lang === 'hi' ? 'k-devanagari' : ''}" font-size="${fontSize}">${escapeXml(item.text)}</text>
         </g>`;
     });
 
     houseNodes += `
-      <g class="k-house-group ${hasHighlight ? 'is-active-house' : ''}" data-house="${h}" data-sign="${signNum}">
+      <g class="k-house-group ${hasHighlight ? 'is-active-house' : ''} ${isVoiceHouse ? 'is-voice-active' : ''}" data-house="${h}" data-sign="${signNum}">
         <text x="${pos.sx}" y="${pos.sy}" text-anchor="middle" dominant-baseline="central" class="k-sign-num" aria-label="House ${h}, ${escapeXml(lang === 'hi' ? signInfo.hi : signInfo.full)}">
           <title>House ${h} · ${escapeXml(signInfo.hi)} (${escapeXml(signInfo.full)})</title>${signNum}
         </text>
@@ -123,11 +148,11 @@ export function renderNorthIndianChart(chartObj, chartData, chartKey, options = 
   }
 
   return `
-    <svg viewBox="0 0 420 420" class="kundali-svg" role="img" aria-label="${escapeXml(title)} ${escapeXml(subtitle)} North Indian Vedic Kundali">
+    <svg viewBox="0 0 420 420" class="kundali-svg" data-chart-key="${escapeXml(chartKey)}" role="img" aria-label="${escapeXml(title)} ${escapeXml(subtitle)} North Indian Vedic Kundali">
       <rect x="6" y="6" width="408" height="408" rx="4" class="k-outer-rim" />
       <rect x="12" y="12" width="396" height="396" class="k-bg" />
+      <g class="k-house-polys">${housePolys}</g>
       <rect x="12" y="12" width="396" height="396" class="k-frame" />
-      <polygon points="210,12 309,111 210,210 111,111" class="k-lagna-tint" />
       <polygon points="210,12 408,210 210,408 12,210" class="k-inner-diamond" />
       <line x1="12" y1="12" x2="408" y2="408" class="k-line" />
       <line x1="408" y1="12" x2="12" y2="408" class="k-line" />

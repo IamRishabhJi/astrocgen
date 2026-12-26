@@ -32,6 +32,7 @@ import {
 } from './data/cities.js';
 import { renderNorthIndianChart } from './components/chartSvg.js';
 import { getGrahaSvg } from './components/grahaIcons.js';
+import { VoiceKundaliAgent } from './engine/astroVoiceAgent.js';
 
 const STORAGE_KEY_PROFILES = 'astrocgen_saved_kundalis_v1';
 const STORAGE_KEY_THEME = 'astrocgen_theme_v1';
@@ -126,6 +127,23 @@ const I18N = {
     yes: 'Yes',
     yrs: 'yrs',
     days: 'days',
+    voiceHeading: 'Voice Kundali Reader',
+    voiceReady: 'Ready · Zero-API Voice',
+    voiceSpeaking: 'Speaking…',
+    voiceListening: 'Listening…',
+    voiceRead: 'Read Kundali',
+    voiceAsk: 'Ask by Voice',
+    voiceStop: 'Stop',
+    voiceYou: 'You:',
+    voiceAgent: 'Astrocgen:',
+    quickQ: [
+      'Where is my Jupiter?',
+      'Tell me about my Lagna',
+      'What is my Moon sign?',
+      '7th house',
+      'Where is Saturn?',
+      'Current Dasha',
+    ],
   },
   hi: {
     brandSub: 'वैदिक ज्योतिष · उत्तर भारतीय · लाहिड़ी',
@@ -214,6 +232,23 @@ const I18N = {
     yes: 'हाँ',
     yrs: 'वर्ष',
     days: 'दिन',
+    voiceHeading: 'वॉइस कुण्डली वाचक',
+    voiceReady: 'तैयार · वॉइस असिस्टेंट',
+    voiceSpeaking: 'बोल रहा है…',
+    voiceListening: 'सुन रहा है…',
+    voiceRead: 'कुण्डली सुनें',
+    voiceAsk: 'बोलकर पूछें',
+    voiceStop: 'रोकें',
+    voiceYou: 'आपने पूछा:',
+    voiceAgent: 'Astrocgen:',
+    quickQ: [
+      'मेरा गुरु कहाँ है?',
+      'मेरे लग्न के बारे में बताओ',
+      'मेरी राशि व नक्षत्र क्या है?',
+      'सातवां भाव',
+      'शनि कहाँ है?',
+      'वर्तमान दशा क्या है?',
+    ],
   },
 };
 
@@ -231,6 +266,7 @@ const state = {
   activeTab: 'charts',
   showDegrees: false,
   selectedPlanet: null,
+  voiceHighlight: { house: null, planet: null, chartKey: 'd1' },
   dashaTargetDate: toInputDate(new Date()),
   expandedMd: new Set(),
   expandedAd: new Set(),
@@ -325,6 +361,29 @@ function applyLanguage(lang) {
   document.getElementById('tab-divisional').textContent = t('tabDivisional');
   document.getElementById('toggleDegrees').textContent = state.showDegrees ? t('hideDeg') : t('showDeg');
 
+  // Sync Voice Kundali Reader UI & language
+  document.getElementById('voiceLangEn')?.classList.toggle('is-active', state.lang === 'en');
+  document.getElementById('voiceLangHi')?.classList.toggle('is-active', state.lang === 'hi');
+  const vh = document.getElementById('voiceHeading');
+  if (vh) vh.textContent = t('voiceHeading');
+  const vr = document.getElementById('voiceReadLabel');
+  if (vr) vr.textContent = t('voiceRead');
+  const va = document.getElementById('voiceAskLabel');
+  if (va) va.textContent = t('voiceAsk');
+  const vs = document.getElementById('voiceStopLabel');
+  if (vs) vs.textContent = t('voiceStop');
+  const vut = document.getElementById('vtUserTag');
+  if (vut) vut.textContent = t('voiceYou');
+  const vat = document.getElementById('vtAgentTag');
+  if (vat) vat.textContent = t('voiceAgent');
+  if (typeof voiceAgent !== 'undefined') {
+    voiceAgent.stop();
+    voiceAgent.setLanguage(state.lang);
+  }
+  const vst = document.getElementById('voiceStatus');
+  if (vst) vst.textContent = t('voiceReady');
+  renderVoiceQuickChips();
+
   updatePlaceHint();
   if (state.chart) {
     updateSummaryBanner(state.chart);
@@ -332,6 +391,105 @@ function applyLanguage(lang) {
     renderActiveTab();
   }
 }
+
+// ==================== Voice Kundali Reader ====================
+function renderVoiceQuickChips() {
+  const row = document.getElementById('voiceQuickRow');
+  if (!row) return;
+  const questions = t('quickQ');
+  row.innerHTML = questions.map((q) =>
+    `<button type="button" class="voice-chip" data-quick-q="${escapeHtml(q)}">${escapeHtml(q)}</button>`
+  ).join('');
+  row.querySelectorAll('[data-quick-q]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!state.chart) return;
+      ensureChartsTabVisible();
+      voiceAgent.askText(btn.getAttribute('data-quick-q'), state.chart);
+    });
+  });
+}
+
+function ensureChartsTabVisible() {
+  if (state.activeTab === 'charts') return;
+  state.activeTab = 'charts';
+  document.querySelectorAll('.tab-btn').forEach((b) => {
+    const active = b.getAttribute('data-tab') === 'charts';
+    b.classList.toggle('is-active', active);
+    b.setAttribute('aria-selected', String(active));
+  });
+  renderActiveTab();
+}
+
+function applyVoiceHighlight({ house = null, planet = null, chartKey = 'd1' } = {}) {
+  state.voiceHighlight = { house, planet, chartKey };
+
+  // Update SVG polygons & planet pills in-place so speech synthesis is never interrupted
+  document.querySelectorAll('.kundali-svg').forEach((svg) => {
+    const key = svg.getAttribute('data-chart-key');
+    const highlightThisHouse = house && key === (chartKey || 'd1');
+    svg.querySelectorAll('[data-house-poly]').forEach((poly) => {
+      const h = Number(poly.getAttribute('data-house-poly'));
+      poly.classList.toggle('is-voice-active', Boolean(highlightThisHouse && h === house));
+    });
+    svg.querySelectorAll('.k-house-group').forEach((grp) => {
+      const h = Number(grp.getAttribute('data-house'));
+      grp.classList.toggle('is-voice-active', Boolean(highlightThisHouse && h === house));
+    });
+    svg.querySelectorAll('.k-planet-node').forEach((node) => {
+      const name = node.getAttribute('data-planet');
+      const active = Boolean(planet && name === planet) || (!planet && state.selectedPlanet === name);
+      node.classList.toggle('is-selected', active);
+    });
+  });
+
+  // Also subtly highlight matching row on table tabs if user switches tabs while listening
+  document.querySelectorAll('tr[data-planet]').forEach((row) => {
+    const name = row.getAttribute('data-planet');
+    row.classList.toggle('is-voice-row', Boolean(planet && name === planet));
+  });
+}
+
+const voiceAgent = new VoiceKundaliAgent({
+  onStateChange: ({ status, message }) => {
+    const bar = document.getElementById('voiceAgentBar');
+    const statusEl = document.getElementById('voiceStatus');
+    const stopBtn = document.getElementById('voiceStopBtn');
+    const askBtn = document.getElementById('voiceAskBtn');
+    const readBtn = document.getElementById('voiceReadBtn');
+
+    bar?.classList.toggle('is-speaking', status === 'speaking');
+    bar?.classList.toggle('is-listening', status === 'listening');
+    askBtn?.classList.toggle('is-listening', status === 'listening');
+    readBtn?.classList.toggle('is-active-read', status === 'speaking');
+
+    if (stopBtn) stopBtn.disabled = status === 'idle';
+    if (!statusEl) return;
+
+    if (status === 'speaking') statusEl.textContent = t('voiceSpeaking');
+    else if (status === 'listening') statusEl.textContent = t('voiceListening');
+    else if (status === 'unsupported' || status === 'error') statusEl.textContent = message || t('voiceReady');
+    else statusEl.textContent = t('voiceReady');
+  },
+  onTranscript: ({ user, agent }) => {
+    const box = document.getElementById('voiceTranscript');
+    const uLine = document.getElementById('vtUserLine');
+    const uText = document.getElementById('vtUserText');
+    const aLine = document.getElementById('vtAgentLine');
+    const aText = document.getElementById('vtAgentText');
+    if (!box) return;
+
+    if (user !== undefined) {
+      uText.textContent = user;
+      uLine.hidden = !user;
+    }
+    if (agent !== undefined) {
+      aText.textContent = agent;
+      aLine.hidden = !agent;
+    }
+    box.hidden = uLine.hidden && aLine.hidden;
+  },
+  onHighlight: (payload) => applyVoiceHighlight(payload),
+});
 
 // ==================== Saved Kundalis ====================
 function loadSavedProfiles() {
@@ -514,6 +672,7 @@ function updateSummaryStrip(chart) {
 
 // ==================== Calculation ====================
 async function runCalculation(profile) {
+  voiceAgent.stop();
   const errEl = document.getElementById('formError');
   errEl.hidden = true;
   const btn = document.getElementById('calculateBtn');
@@ -572,10 +731,12 @@ function renderActiveTab() {
 }
 
 function renderSingleChartCard(chartObj, chartData, chartKey, title, code) {
+  const vh = state.voiceHighlight;
   const svg = renderNorthIndianChart(chartObj, chartData, chartKey, {
     title: code,
     subtitle: title,
-    selectedPlanet: state.selectedPlanet,
+    selectedPlanet: vh.planet || state.selectedPlanet,
+    highlightedHouse: vh.chartKey === chartKey ? vh.house : null,
     showDegrees: state.showDegrees,
     lang: state.lang,
   });
@@ -1293,6 +1454,26 @@ function init() {
     degBtn.textContent = state.showDegrees ? t('hideDeg') : t('showDeg');
     renderActiveTab();
   });
+
+  // Voice Kundali Reader controls
+  document.getElementById('voiceReadBtn')?.addEventListener('click', () => {
+    if (!state.chart) return;
+    ensureChartsTabVisible();
+    voiceAgent.readKundali(state.chart);
+  });
+
+  document.getElementById('voiceAskBtn')?.addEventListener('click', () => {
+    if (!state.chart) return;
+    ensureChartsTabVisible();
+    voiceAgent.startListening(state.chart);
+  });
+
+  document.getElementById('voiceStopBtn')?.addEventListener('click', () => {
+    voiceAgent.stop();
+  });
+
+  document.getElementById('voiceLangEn')?.addEventListener('click', () => applyLanguage('en'));
+  document.getElementById('voiceLangHi')?.addEventListener('click', () => applyLanguage('hi'));
 
   runCalculation(DEFAULT_PROFILE);
 }
