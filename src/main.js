@@ -35,6 +35,8 @@ import { getGrahaSvg } from './components/grahaIcons.js';
 import {
   VoiceKundaliAgent,
   GEMINI_MODELS,
+  TTS_VOICES,
+  DEFAULT_TTS_VOICE,
   getAIConfig,
   saveAIConfig,
   clearAIConfig,
@@ -515,7 +517,7 @@ function formatConsultationHtml(rawText) {
 }
 
 const voiceAgent = new VoiceKundaliAgent({
-  onStateChange: ({ status, source, message }) => {
+  onStateChange: ({ status, source, voiceName, message }) => {
     const bar = document.getElementById('voiceAgentBar');
     const statusEl = document.getElementById('voiceStatus');
     const stopBtn = document.getElementById('voiceStopBtn');
@@ -524,17 +526,30 @@ const voiceAgent = new VoiceKundaliAgent({
 
     bar?.classList.toggle('is-speaking', status === 'speaking');
     bar?.classList.toggle('is-listening', status === 'listening');
-    bar?.classList.toggle('is-thinking', status === 'thinking');
+    bar?.classList.toggle('is-thinking', status === 'thinking' || status === 'synthesizing');
     askBtn?.classList.toggle('is-listening', status === 'listening');
-    readBtn?.classList.toggle('is-active-read', status === 'speaking');
+    readBtn?.classList.toggle('is-active-read', status === 'speaking' || status === 'synthesizing');
 
     if (stopBtn) stopBtn.disabled = status === 'idle';
     if (!statusEl) return;
 
-    if (status === 'thinking') statusEl.textContent = state.lang === 'hi' ? 'AI उत्तर तैयार कर रहा है…' : 'Thinking with AI…';
-    else if (status === 'speaking') {
+    if (status === 'thinking') {
+      statusEl.textContent = state.lang === 'hi'
+        ? 'कुण्डली देखी जा रही है… कृपया प्रतीक्षा करें'
+        : 'Examining your Kundali… please wait';
+    } else if (status === 'synthesizing') {
+      statusEl.textContent = message || (state.lang === 'hi'
+        ? 'मानवीय आवाज़ तैयार हो रही है…'
+        : 'Preparing natural voice…');
+    } else if (status === 'speaking') {
       const base = t('voiceSpeaking');
-      statusEl.textContent = source === 'gemini' ? `${base} (AI)` : base;
+      if (source === 'gemini-tts') {
+        statusEl.textContent = voiceName ? `${base} (${voiceName})` : `${base} (AI Voice)`;
+      } else if (source === 'gemini') {
+        statusEl.textContent = `${base} (AI)`;
+      } else {
+        statusEl.textContent = base;
+      }
     } else if (status === 'listening') statusEl.textContent = t('voiceListening');
     else if (status === 'unsupported' || status === 'error') statusEl.textContent = message || getVoiceReadyLabel();
     else statusEl.textContent = getVoiceReadyLabel();
@@ -1560,11 +1575,17 @@ function init() {
   const aiModal = document.getElementById('aiModal');
   const aiKeyInput = document.getElementById('aiKeyInput');
   const aiModelSelect = document.getElementById('aiModelSelect');
+  const aiVoiceSelect = document.getElementById('aiVoiceSelect');
   const aiTestStatus = document.getElementById('aiTestStatus');
 
   if (aiModelSelect) {
     aiModelSelect.innerHTML = GEMINI_MODELS.map(
       (m) => `<option value="${m.id}">${escapeHtml(m.label)}</option>`
+    ).join('');
+  }
+  if (aiVoiceSelect) {
+    aiVoiceSelect.innerHTML = TTS_VOICES.map(
+      (v) => `<option value="${v.id}">${escapeHtml(v.label)}</option>`
     ).join('');
   }
 
@@ -1579,6 +1600,7 @@ function init() {
     const cfg = getAIConfig();
     if (aiKeyInput) aiKeyInput.value = cfg.apiKey;
     if (aiModelSelect) aiModelSelect.value = cfg.model;
+    if (aiVoiceSelect) aiVoiceSelect.value = cfg.ttsVoice || DEFAULT_TTS_VOICE;
     if (aiTestStatus) aiTestStatus.hidden = true;
     aiModal.hidden = false;
   });
@@ -1608,15 +1630,17 @@ function init() {
   document.getElementById('aiSaveBtn')?.addEventListener('click', () => {
     const key = aiKeyInput?.value.trim() || '';
     const model = aiModelSelect?.value;
-    saveAIConfig({ apiKey: key, model });
+    const ttsVoice = aiVoiceSelect?.value || DEFAULT_TTS_VOICE;
+    saveAIConfig({ apiKey: key, model, ttsVoice });
     updateAiBadge();
     aiModal.hidden = true;
-    showToast(key ? `AI enabled (${model})` : 'Using local chart engine');
+    showToast(key ? `AI enabled (${model} · ${ttsVoice})` : 'Using local chart engine');
   });
 
   document.getElementById('aiClearBtn')?.addEventListener('click', () => {
     clearAIConfig();
     if (aiKeyInput) aiKeyInput.value = '';
+    if (aiVoiceSelect) aiVoiceSelect.value = DEFAULT_TTS_VOICE;
     if (aiTestStatus) aiTestStatus.hidden = true;
     updateAiBadge();
     showToast('Removed saved API key from browser');

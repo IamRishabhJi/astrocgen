@@ -1,6 +1,6 @@
-// Astrocgen — Professional Vedic Astrologer (Acharya) AI & Voice Reader
-// - Local Zero-API deterministic engine (always available)
-// - Optional BYOK Gemini AI mode (key stored ONLY in user's browser localStorage — never hardcoded)
+// Astrocgen — Professional Vedic Astrologer (Acharya) AI, Full-Text Narration & Neural Human TTS
+// - Zero-API local engine always available
+// - Optional BYOK Gemini AI + Gemini Human Neural Voice (key stored ONLY in user's browser localStorage)
 
 import {
   DISPLAY_PLANET_ORDER,
@@ -12,6 +12,8 @@ import { findActiveDasha, computeSubPeriods, formatShortDate } from './astroEngi
 
 export const AI_STORAGE_KEY = 'astrocgen_ai_cfg_v1';
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_TTS_VOICE = 'Charon';
+
 export const GEMINI_MODELS = [
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Fastest · Recommended)' },
   { id: 'gemini-flash-lite-latest', label: 'Gemini Flash-Lite Latest (Fast Backup)' },
@@ -19,25 +21,60 @@ export const GEMINI_MODELS = [
   { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Legacy)' },
 ];
 
+export const TTS_VOICES = [
+  { id: 'Charon', label: 'Acharya — Charon (Deep, Calm, Wise · Recommended)' },
+  { id: 'Sadaltager', label: 'Guru — Sadaltager (Scholarly & Warm)' },
+  { id: 'Orus', label: 'Pandit — Orus (Steady & Clear Male)' },
+  { id: 'Kore', label: 'Acharya — Kore (Warm & Dignified Female)' },
+  { id: 'Sulafat', label: 'Vani — Sulafat (Gentle & Soothing Female)' },
+  { id: 'browser', label: 'Browser Built-in Voice (Instant · No TTS quota)' },
+];
+
+const TTS_MODELS = ['gemini-2.5-flash-preview-tts', 'gemini-3.1-flash-tts-preview'];
+
+const THINKING_CUES = {
+  hi: [
+    'मैं आपकी कुण्डली देख रहा हूँ और ग्रहों की स्थिति समझकर आपको विस्तार से बताता हूँ। कृपया कुछ क्षण प्रतीक्षा करें।',
+    'अच्छा प्रश्न है। मैं लग्न, नवमांश और दशा का ध्यान से विश्लेषण कर रहा हूँ, बस एक क्षण रुकिए।',
+    'मैं आपकी जन्म पत्रिका गहराई से देख रहा हूँ। अभी आपको पूरा और सटीक मार्गदर्शन देता हूँ।',
+  ],
+  en: [
+    'I am looking closely at your Kundali and planetary positions. Please wait a moment while I prepare a detailed reading for you.',
+    'That is a thoughtful question. Let me study your Lagna, divisional charts, and active dasha. Just a moment please.',
+    'Please wait a few seconds while I examine your birth chart carefully to give you a complete answer.',
+  ],
+};
+
+let thinkingCueIdx = 0;
+function nextThinkingCue(lang) {
+  const list = THINKING_CUES[lang === 'hi' ? 'hi' : 'en'];
+  const cue = list[thinkingCueIdx % list.length];
+  thinkingCueIdx += 1;
+  return cue;
+}
+
 export function getAIConfig() {
   try {
     const raw = localStorage.getItem(AI_STORAGE_KEY);
-    if (!raw) return { apiKey: '', model: DEFAULT_GEMINI_MODEL };
+    if (!raw) return { apiKey: '', model: DEFAULT_GEMINI_MODEL, ttsVoice: DEFAULT_TTS_VOICE };
     const parsed = JSON.parse(raw);
     return {
       apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '',
       model: GEMINI_MODELS.some((m) => m.id === parsed.model) ? parsed.model : DEFAULT_GEMINI_MODEL,
+      ttsVoice: TTS_VOICES.some((v) => v.id === parsed.ttsVoice) ? parsed.ttsVoice : DEFAULT_TTS_VOICE,
     };
   } catch {
-    return { apiKey: '', model: DEFAULT_GEMINI_MODEL };
+    return { apiKey: '', model: DEFAULT_GEMINI_MODEL, ttsVoice: DEFAULT_TTS_VOICE };
   }
 }
 
-export function saveAIConfig({ apiKey, model }) {
+export function saveAIConfig({ apiKey, model, ttsVoice }) {
   const cleanKey = (apiKey || '').trim();
   const cleanModel = GEMINI_MODELS.some((m) => m.id === model) ? model : DEFAULT_GEMINI_MODEL;
-  localStorage.setItem(AI_STORAGE_KEY, JSON.stringify({ apiKey: cleanKey, model: cleanModel }));
-  return { apiKey: cleanKey, model: cleanModel };
+  const cleanVoice = TTS_VOICES.some((v) => v.id === ttsVoice) ? ttsVoice : DEFAULT_TTS_VOICE;
+  const cfg = { apiKey: cleanKey, model: cleanModel, ttsVoice: cleanVoice };
+  localStorage.setItem(AI_STORAGE_KEY, JSON.stringify(cfg));
+  return cfg;
 }
 
 export function clearAIConfig() {
@@ -65,7 +102,152 @@ export async function testGeminiKey(apiKey) {
   return true;
 }
 
-// ==================== Astrological Analysis Helpers (Deterministic) ====================
+// ==================== PCM → Playable WAV Helper (Gemini Neural TTS) ====================
+function parseSampleRate(mimeType = '') {
+  const m = mimeType.match(/rate=(\d+)/i);
+  return m ? Number(m[1]) : 24000;
+}
+
+function pcmBase64ToWavUrl(base64Data, mimeType = 'audio/L16;rate=24000') {
+  const binary = atob(base64Data);
+  const pcmLen = binary.length;
+  const sampleRate = parseSampleRate(mimeType);
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+  const blockAlign = numChannels * (bitsPerSample / 8);
+
+  const buffer = new ArrayBuffer(44 + pcmLen);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + pcmLen, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);             // PCM header size
+  view.setUint16(20, 1, true);              // linear PCM format
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+  writeStr(36, 'data');
+  view.setUint32(40, pcmLen, true);
+
+  const bytes = new Uint8Array(buffer, 44);
+  for (let i = 0; i < pcmLen; i++) bytes[i] = binary.charCodeAt(i);
+
+  return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+}
+
+function sanitizeForSpeech(text, lang = 'en') {
+  return String(text || '')
+    .replace(/\*\*/g, '')
+    .replace(/^#+\s*/gm, '')
+    .replace(/[`_~]/g, '')
+    .replace(/→/g, lang === 'hi' ? ' से ' : ' to ')
+    .replace(/•/g, ', ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function splitIntoSpeechChunks(fullText, maxLen = 420, lang = 'en') {
+  const paragraphs = String(fullText || '')
+    .replace(/\*\*/g, '')
+    .replace(/^#+\s*/gm, '')
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const chunks = [];
+  for (const para of paragraphs) {
+    if (para.length <= maxLen) {
+      chunks.push(para);
+      continue;
+    }
+    const sentences = para.match(/[^.।!?]+[.।!?]*/g) || [para];
+    let buf = '';
+    for (const s of sentences) {
+      const piece = s.trim();
+      if (!piece) continue;
+      if ((buf + ' ' + piece).trim().length <= maxLen) {
+        buf = (buf + ' ' + piece).trim();
+      } else {
+        if (buf) chunks.push(buf);
+        buf = piece;
+      }
+    }
+    if (buf) chunks.push(buf);
+  }
+  return chunks.length ? chunks : [sanitizeForSpeech(fullText, lang)].filter(Boolean);
+}
+
+async function synthesizeGeminiTtsChunk(text, lang, cfg, signal) {
+  const voiceName = cfg.ttsVoice && cfg.ttsVoice !== 'browser' ? cfg.ttsVoice : DEFAULT_TTS_VOICE;
+  const cleanText = sanitizeForSpeech(text, lang);
+  if (!cleanText) throw new Error('Empty speech text');
+
+  // IMPORTANT: Gemini TTS preview models reject systemInstruction (HTTP 400).
+  // Put warm natural Acharya voice direction inline inside contents!
+  const directorPrompt = lang === 'hi'
+    ? `Speak the following Vedic astrology reading aloud in a warm, calm, compassionate, natural human Indian Hindi voice like a wise elder Jyotish Acharya talking directly to a visitor. Use natural gentle pauses at commas and full stops. Read every single word accurately without adding extra commentary:\n\n${cleanText}`
+    : `Speak the following Vedic astrology reading aloud in a warm, calm, compassionate, natural human Indian English voice like a wise elder Jyotish Acharya talking directly to a visitor. Pronounce Sanskrit/Hindi Vedic terms gently and authentically with natural human breathing pauses. Read every single word accurately without adding extra commentary:\n\n${cleanText}`;
+
+  const body = JSON.stringify({
+    contents: [{ role: 'user', parts: [{ text: directorPrompt }] }],
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: { voiceName },
+        },
+      },
+    },
+  });
+
+  let lastErr = null;
+  for (const model of TTS_MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': cfg.apiKey,
+          },
+          body,
+          signal,
+        }
+      );
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try {
+          const err = await res.json();
+          msg = err?.error?.message || msg;
+        } catch { /* ignore */ }
+        const e = new Error(msg);
+        e.status = res.status;
+        throw e;
+      }
+      const data = await res.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const audioPart = parts.find((p) => p?.inlineData?.data);
+      if (!audioPart) throw new Error('No audio returned by TTS model.');
+      return pcmBase64ToWavUrl(audioPart.inlineData.data, audioPart.inlineData.mimeType || 'audio/L16;rate=24000');
+    } catch (err) {
+      if (err.name === 'AbortError') throw err;
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error('Gemini TTS unavailable');
+}
+
+// ==================== Astrological Analysis Helpers ====================
 function angularDiff(a, b) {
   const d = Math.abs(a - b) % 360;
   return d > 180 ? 360 - d : d;
@@ -90,30 +272,23 @@ function detectYogasAndDoshas(chart) {
   const p = chart.planets;
   const d1 = chart.charts.d1;
 
-  // House lords map: house (1..12) -> ruler planet name
   const houseLord = {};
-  for (let h = 1; h <= 12; h++) {
-    houseLord[h] = SIGN_NAMES[d1.houseSigns[h]].lord;
-  }
+  for (let h = 1; h <= 12; h++) houseLord[h] = SIGN_NAMES[d1.houseSigns[h]].lord;
 
-  // 1. Budhaditya Yoga (Sun + Mercury same house)
   if (p.Sun.house === p.Mercury.house) {
     yogas.push(`Budhaditya Yoga in House ${p.Sun.house} (${SIGN_NAMES[p.Sun.sign].en}) — sharp intellect, communication, leadership`);
   }
 
-  // 2. Gajakesari Yoga (Jupiter in Kendra 1/4/7/10 from Moon)
   const jupFromMoon = ((p.Jupiter.house - p.Moon.house + 12) % 12) + 1;
   if ([1, 4, 7, 10].includes(jupFromMoon)) {
     yogas.push(`Gajakesari Yoga (Jupiter in ${jupFromMoon}th house from Moon) — wisdom, respect, resilience`);
   }
 
-  // 3. Chandra-Mangala Yoga (Moon + Mars conjunct or 7th mutual aspect)
   const marsFromMoon = ((p.Mars.house - p.Moon.house + 12) % 12) + 1;
   if (marsFromMoon === 1 || marsFromMoon === 7) {
-    yogas.push(`Chandra-Mangala Yoga (Moon-Mars link in H${p.Moon.house}/H${p.Mars.house}) — drive, ambition, financial initiative`);
+    yogas.push(`Chandra-Mangala Yoga (Moon-Mars link in H${p.Moon.house}/H${p.Mars.house}) — drive, ambition, initiative`);
   }
 
-  // 4. Mangal Dosha check (from Lagna and Moon)
   const doshaHouses = [1, 2, 4, 7, 8, 12];
   const marsFromLagna = doshaHouses.includes(p.Mars.house);
   const marsFromMoonDosha = doshaHouses.includes(marsFromMoon);
@@ -129,30 +304,24 @@ function detectYogasAndDoshas(chart) {
     yogas.push('Mangal Dosha Check: Absent from both Lagna and Moon');
   }
 
-  // 5. Kendra-Trikona Raja Yogas (conjunction of Kendra 1,4,7,10 and Trikona 1,5,9 lords)
-  const kendraHouses = [1, 4, 7, 10];
-  const trikonaHouses = [5, 9];
   const rajaSeen = new Set();
-  for (const kh of kendraHouses) {
-    for (const th of trikonaHouses) {
-      const kl = houseLord[kh];
-      const tl = houseLord[th];
+  for (const kh of [1, 4, 7, 10]) {
+    for (const th of [5, 9]) {
+      const kl = houseLord[kh], tl = houseLord[th];
       if (kl !== tl && p[kl]?.house === p[tl]?.house) {
-        const pairKey = [kl, tl].sort().join('+');
-        if (!rajaSeen.has(pairKey)) {
-          rajaSeen.add(pairKey);
+        const key = [kl, tl].sort().join('+');
+        if (!rajaSeen.has(key)) {
+          rajaSeen.add(key);
           yogas.push(`Kendra-Trikona Raja Yoga (${kl} [${kh}L] + ${tl} [${th}L] conjunct in House ${p[kl].house})`);
         }
       }
     }
   }
 
-  // 6. Dhana Yogas (2nd/11th lords conjunct 1st/5th/9th or each other)
   const dhanaSeen = new Set();
   for (const dh of [2, 11]) {
     for (const wh of [1, 2, 5, 9, 11]) {
-      const dl = houseLord[dh];
-      const wl = houseLord[wh];
+      const dl = houseLord[dh], wl = houseLord[wh];
       if (dl !== wl && p[dl]?.house === p[wl]?.house) {
         const key = [dl, wl].sort().join('+');
         if (!dhanaSeen.has(key)) {
@@ -163,30 +332,20 @@ function detectYogasAndDoshas(chart) {
     }
   }
 
-  // 7. Vargottama Planets
   const vargo = DISPLAY_PLANET_ORDER.filter((n) => p[n].vargottama);
-  if (vargo.length) {
-    yogas.push(`Vargottama Planets (same sign in D1 & D9): ${vargo.join(', ')}`);
-  }
-
+  if (vargo.length) yogas.push(`Vargottama Planets (same sign in D1 & D9): ${vargo.join(', ')}`);
   return yogas;
 }
 
-/**
- * Builds a complete, professional-grade Lahiri Vedic chart dossier JSON for Gemini AI.
- */
 export function serializeChartForAI(chart) {
   const nowMs = Date.now();
   const active = findActiveDasha(chart.dasha.mahadashas, nowMs);
   const sunDeg = chart.planets.Sun.degree;
   const d1 = chart.charts.d1;
 
-  // Planets with full Parashari attributes + aspects + combustion
   const planets = {};
   for (const name of DISPLAY_PLANET_ORDER) {
     const p = chart.planets[name];
-    const aspectsHouses = getAspectedHouses(name, p.house);
-    const conjunctWith = d1.houses[p.house].filter((n) => n !== name);
     planets[name] = {
       sign: SIGN_NAMES[p.sign].en,
       sanskritSign: SIGN_NAMES[p.sign].sa,
@@ -199,8 +358,8 @@ export function serializeChartForAI(chart) {
       retrograde: p.retrograde,
       combust: isCombust(name, p.degree, sunDeg),
       vargottama: p.vargottama,
-      conjunctWith,
-      aspectsHouses,
+      conjunctWith: d1.houses[p.house].filter((n) => n !== name),
+      aspectsHouses: getAspectedHouses(name, p.house),
       d9Sign: SIGN_NAMES[p.navamsa].en,
       d9House: p.d9House,
       d10Sign: SIGN_NAMES[p.d10].en,
@@ -208,7 +367,6 @@ export function serializeChartForAI(chart) {
     };
   }
 
-  // Full 12-house Bhava & Lord table
   const houses = {};
   for (let h = 1; h <= 12; h++) {
     const signId = d1.houseSigns[h];
@@ -221,7 +379,6 @@ export function serializeChartForAI(chart) {
     };
   }
 
-  // Active & upcoming Vimshottari Antardashas (including transition into next Mahadasha!)
   let upcomingAntardashas = [];
   if (active) {
     const ads = computeSubPeriods(active.md.lord, active.md.years, active.md.startMs, 2);
@@ -238,10 +395,6 @@ export function serializeChartForAI(chart) {
     }
     upcomingAntardashas = upcomingAntardashas.slice(0, 4);
   }
-
-  const mahadashaTimeline = chart.dasha.mahadashas.map((m) =>
-    `${m.lord} (${formatShortDate(m.startMs)} to ${formatShortDate(m.endMs)})`
-  );
 
   return {
     todayDate: new Date(nowMs).toISOString().slice(0, 10),
@@ -274,7 +427,9 @@ export function serializeChartForAI(chart) {
         sookshma: `${active.sk.lord} (${formatShortDate(active.sk.startMs)} to ${formatShortDate(active.sk.endMs)})`,
       } : null,
       upcomingAntardashas,
-      mahadashaTimeline,
+      mahadashaTimeline: chart.dasha.mahadashas.map((m) =>
+        `${m.lord} (${formatShortDate(m.startMs)} to ${formatShortDate(m.endMs)})`
+      ),
     },
   };
 }
@@ -329,14 +484,10 @@ function parseGeminiPayload(rawText) {
     const plain = answerMatch
       ? answerMatch[1].replace(/\\"/g, '"').replace(/\\n/g, '\n')
       : stripped;
-    return { answer: plain, spokenSummary: '', house: null, planet: null, chartKey: 'd1' };
+    return { answer: plain, house: null, planet: null, chartKey: 'd1' };
   }
 }
 
-/**
- * Call Gemini as a seasoned, scholarly Parashari Vedic Astrologer ("Acharya Astrocgen").
- * Sends complete D1/D9/D10 dossier, house lords, aspects, combustion, yogas, dashas, and recent conversation history.
- */
 export async function askGeminiWithChart(query, chart, lang = 'en', config = null, history = []) {
   const cfg = config || getAIConfig();
   if (!cfg.apiKey) throw new Error('NO_KEY');
@@ -344,54 +495,41 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
   const chartJson = serializeChartForAI(chart);
 
   const langRule = lang === 'hi'
-    ? [
-        'LANGUAGE RULE: Write BOTH "answer" and "spokenSummary" in rich, warm, respectful, natural **Hindi (Devanagari script)** as an experienced Indian Jyotish Acharya speaks to a client (use authentic terms: लग्न, लग्नेश, भावेश, दृष्टि, योग, नवमांश, दशमांश, महादशा, अन्तर्दशा, उपाय).',
-      ].join(' ')
-    : [
-        'LANGUAGE RULE: Write in warm, eloquent, clear **Indian English** blending classic Vedic terms naturally (Lagna, Lagna lord, Bhava, Rashi, Nakshatra, Drishti, Yoga, Navamsa D9, Dashamsa D10, Mahadasha, Antardasha, Upay). If the user asks in Hinglish, keep the tone relatable and crystal clear with familiar Hindi/Vedic expressions.',
-      ].join(' ');
+    ? 'LANGUAGE RULE: Write "answer" in warm, respectful, natural, flowing **Hindi (Devanagari script)** exactly as an experienced Indian Jyotish Acharya speaks in person (use natural terms: लग्न, लग्नेश, भावेश, दृष्टि, योग, नवमांश, दशमांश, महादशा, अन्तर्दशा, उपाय). Write smoothly so EVERY SINGLE WORD sounds natural when read aloud!'
+    : 'LANGUAGE RULE: Write "answer" in warm, eloquent, natural **Indian English** blending classic Vedic terms naturally (Lagna, Bhava, Rashi, Nakshatra, Drishti, Yoga, Navamsa D9, Dashamsa D10, Mahadasha, Antardasha, Upay). Write smoothly so EVERY SINGLE WORD sounds natural when read aloud!';
 
   const systemPrompt = [
-    'You are Acharya Astrocgen, a deeply learned, compassionate, senior North Indian Vedic Astrologer (Parashari Jyotish, Lahiri Siddhanta) with 25+ years of chart-reading mastery.',
+    'You are Acharya Astrocgen, a deeply learned, compassionate, senior North Indian Vedic Astrologer (Parashari Jyotish, Lahiri Siddhanta) with 25+ years of consultation mastery.',
     'STRICT ACCURACY RULES:',
     '1. Rely ONLY on the exact computed Lahiri Chart Dossier JSON provided. NEVER invent, alter, or guess any sign, degree, house, nakshatra, pada, aspect, yoga, or dasha date.',
-    '2. Perform genuine, deep, multi-layered Jyotish synthesis — NEVER give short or vague 2-line answers! Always explain the "WHY" behind every insight using exact house lords, planetary dignities, nakshatra lords, conjunctions, Parashari aspects (Drishti), combustion/retrograde status, Vargottama strength, and D9/D10 confirmation.',
-    '3. STRUCTURE your detailed "answer" clearly using natural plain-text section headings separated by blank lines (NO markdown ** asterisks ** or # hashes or code blocks):',
-    '   - Warm Greeting & Core Insight (2–3 sentences directly answering the user\'s exact question)',
-    '   - Detailed Chart Analysis (cite exact houses, signs, degrees, house lords, conjunctions, Drishti, Nakshatras/Padas, and relevant Yogas/Doshas)',
-    '   - Divisional Chart Confirmation (check D9 Navamsa for inner strength/marriage and D10 Dashamsa for career/status whenever relevant)',
-    '   - Timing & Vimshottari Dasha Outlook (connect directly to active MD/AD/PAD dates and upcoming Antardasha shifts relative to todayDate)',
-    '   - Practical Guidance & Traditional Vedic Upay (balanced, grounded life advice + gentle, safe classic remedies like simple mantras, charity/daan, weekday discipline, or mindfulness — NEVER fear-mongering, fatalistic, or pushing expensive gemstones/rituals)',
-    '4. Target length for "answer": 220 to 360 words — thorough, insightful, reassuring, deeply personalized like a real paid consultation.',
-    '5. Provide "spokenSummary": a warm, concise, natural 2–3 sentence summary (40–60 words) ideal for reading aloud immediately via voice synthesis, without headings or bullet points.',
-    '6. Set "house" (1–12), "planet" (Lagna/Sun/Moon/Mars/Mercury/Jupiter/Venus/Saturn/Rahu/Ketu), and "chartKey" ("d1"|"d9"|"d10") to the single most relevant chart placement so the North Indian Kundali highlights in sync.',
+    '2. Perform genuine, deep, multi-layered Jyotish synthesis — NEVER give short 2-line answers! Explain the "WHY" using house lords, planetary dignities, nakshatras, conjunctions, Parashari Drishti, combustion/retrograde status, Vargottama strength, and D9/D10 confirmation.',
+    '3. STRUCTURE your detailed "answer" cleanly using plain-text natural paragraph headings separated by blank lines (NO markdown ** asterisks **, NO # hashes, NO bullet lists, NO symbols that sound awkward when spoken aloud):',
+    '   - Warm Greeting & Core Insight (directly answer the question warmly)',
+    '   - Detailed Chart Analysis (cite exact houses, signs, degrees, house lords, conjunctions, Drishti, Nakshatras/Padas, and Yogas/Doshas)',
+    '   - Divisional Chart Confirmation (check D9 Navamsa and D10 Dashamsa whenever relevant)',
+    '   - Timing & Vimshottari Dasha Outlook (cite exact active MD/AD/PAD dates and upcoming Antardasha shifts relative to todayDate)',
+    '   - Practical Guidance & Traditional Vedic Upay (balanced, grounded advice + gentle safe traditional remedies — NEVER fear-mongering or pushing expensive gemstones)',
+    '4. Target length: 200 to 320 words — thorough, personal, and reassuring, written in smooth spoken sentences because the ENTIRE answer will be read aloud word-for-word.',
+    '5. Set "house" (1–12), "planet" (Lagna/Sun/Moon/Mars/Mercury/Jupiter/Venus/Saturn/Rahu/Ketu), and "chartKey" ("d1"|"d9"|"d10") to the single most relevant placement.',
     langRule,
-    'Respond STRICTLY as valid JSON: {"answer": string, "spokenSummary": string, "house": integer 1-12 or null, "planet": string or null, "chartKey": "d1"|"d9"|"d10"}.',
+    'Respond STRICTLY as valid JSON: {"answer": string, "house": integer 1-12 or null, "planet": string or null, "chartKey": "d1"|"d9"|"d10"}.',
   ].join('\n');
 
-  // Include last 4 turns of conversation for natural follow-up Q&A
   const recentHistory = Array.isArray(history) ? history.slice(-4) : [];
   const contents = [
     {
       role: 'user',
-      parts: [
-        { text: `Complete Computed Lahiri Kundali Dossier (JSON):\n${JSON.stringify(chartJson)}\n\nPlease remember this exact chart for our consultation.` },
-      ],
+      parts: [{ text: `Complete Computed Lahiri Kundali Dossier (JSON):\n${JSON.stringify(chartJson)}\n\nPlease remember this exact chart for our consultation.` }],
     },
     {
       role: 'model',
-      parts: [
-        { text: 'Understood. I will base every detail strictly on this computed Lahiri Kundali dossier without altering any placement or dasha date.' },
-      ],
+      parts: [{ text: 'Understood. I will base every detail strictly on this computed Lahiri Kundali dossier without altering any placement or dasha date.' }],
     },
     ...recentHistory.map((turn) => ({
       role: turn.role === 'model' ? 'model' : 'user',
       parts: [{ text: turn.text }],
     })),
-    {
-      role: 'user',
-      parts: [{ text: `Question: ${query}` }],
-    },
+    { role: 'user', parts: [{ text: `Question: ${query}` }] },
   ];
 
   const bodyObj = {
@@ -427,19 +565,12 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
   const rawText = parts.map((p) => p.text || '').join('').trim();
   const parsed = parseGeminiPayload(rawText);
 
-  const answerText = String(parsed.answer || '').trim();
-  const spokenText = String(parsed.spokenSummary || '').trim()
-    || answerText.split(/\n+/).slice(0, 2).join(' ').slice(0, 260);
-
-  const house = Number.isInteger(parsed.house) && parsed.house >= 1 && parsed.house <= 12
-    ? parsed.house
-    : null;
+  const house = Number.isInteger(parsed.house) && parsed.house >= 1 && parsed.house <= 12 ? parsed.house : null;
   const planet = VALID_PLANETS.has(parsed.planet) ? parsed.planet : null;
   const chartKey = ['d1', 'd9', 'd10'].includes(parsed.chartKey) ? parsed.chartKey : 'd1';
 
   return {
-    text: answerText,
-    spokenText,
+    text: String(parsed.answer || '').trim(),
     house,
     planet,
     chartKey,
@@ -448,48 +579,21 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
   };
 }
 
-// ==================== Deterministic Local Vedic Engine (Offline Fallback) ====================
-const ORDINAL_WORDS = {
-  1: '1st', 2: '2nd', 3: '3rd', 4: '4th', 5: '5th', 6: '6th',
-  7: '7th', 8: '8th', 9: '9th', 10: '10th', 11: '11th', 12: '12th',
-};
-
-const HOUSE_HI_ORDINALS = {
-  1: 'प्रथम (लग्न)', 2: 'द्वितीय', 3: 'तृतीय', 4: 'चतुर्थ',
-  5: 'पञ्चम', 6: 'षष्ठ', 7: 'सप्तम', 8: 'अष्टम',
-  9: 'नवम', 10: 'दशम', 11: 'एकादश', 12: 'द्वादश',
-};
-
+// ==================== Deterministic Local Vedic Engine ====================
+const ORDINAL_WORDS = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', 5: '5th', 6: '6th', 7: '7th', 8: '8th', 9: '9th', 10: '10th', 11: '11th', 12: '12th' };
+const HOUSE_HI_ORDINALS = { 1: 'प्रथम (लग्न)', 2: 'द्वितीय', 3: 'तृतीय', 4: 'चतुर्थ', 5: 'पञ्चम', 6: 'षष्ठ', 7: 'सप्तम', 8: 'अष्टम', 9: 'नवम', 10: 'दशम', 11: 'एकादश', 12: 'द्वादश' };
 const HOUSE_THEME_SHORT_EN = {
-  1: 'self, personality, and vitality',
-  2: 'wealth, family, and speech',
-  3: 'courage, siblings, and effort',
-  4: 'home, mother, and inner peace',
-  5: 'intellect, education, and creativity',
-  6: 'health, service, and discipline',
-  7: 'marriage, partnerships, and relationships',
-  8: 'transformation, longevity, and research',
-  9: 'fortune, dharma, and higher wisdom',
-  10: 'career, profession, and public status',
-  11: 'gains, income, and friendships',
-  12: 'spirituality, rest, and foreign travel',
+  1: 'self, personality, and vitality', 2: 'wealth, family, and speech', 3: 'courage, siblings, and effort',
+  4: 'home, mother, and inner peace', 5: 'intellect, education, and creativity', 6: 'health, service, and discipline',
+  7: 'marriage, partnerships, and relationships', 8: 'transformation, longevity, and research', 9: 'fortune, dharma, and higher wisdom',
+  10: 'career, profession, and public status', 11: 'gains, income, and friendships', 12: 'spirituality, rest, and foreign travel',
 };
-
 const HOUSE_THEME_SHORT_HI = {
-  1: 'व्यक्तित्व, शरीर और आरोग्य',
-  2: 'धन, कुटुम्ब और वाणी',
-  3: 'पराक्रम, भाई-बहन और प्रयास',
-  4: 'गृह सुख, माता और मन की शान्ति',
-  5: 'बुद्धि, शिक्षा और सन्तान',
-  6: 'स्वास्थ्य, सेवा और अनुशासन',
-  7: 'विवाह, जीवनसाथी और साझेदारी',
-  8: 'आयु, परिवर्तन और गूढ़ ज्ञान',
-  9: 'भाग्य, धर्म और उच्च ज्ञान',
-  10: 'करियर, कर्म और प्रतिष्ठा',
-  11: 'लाभ, आय और मित्र वर्ग',
-  12: 'आध्यात्म, व्यय और विदेश यात्रा',
+  1: 'व्यक्तित्व, शरीर और आरोग्य', 2: 'धन, कुटुम्ब और वाणी', 3: 'पराक्रम, भाई-बहन और प्रयास',
+  4: 'गृह सुख, माता और मन की शान्ति', 5: 'बुद्धि, शिक्षा और सन्तान', 6: 'स्वास्थ्य, सेवा और अनुशासन',
+  7: 'विवाह, जीवनसाथी और साझेदारी', 8: 'आयु, परिवर्तन और गूढ़ ज्ञान', 9: 'भाग्य, धर्म और उच्च ज्ञान',
+  10: 'करियर, कर्म और प्रतिष्ठा', 11: 'लाभ, आय और मित्र वर्ग', 12: 'आध्यात्म, व्यय और विदेश यात्रा',
 };
-
 const PLANET_SYNONYMS = {
   Sun: ['sun', 'surya', 'soorya', 'सूर्य', 'सूरज', 'रवि'],
   Moon: ['moon', 'chandra', 'chander', 'चन्द्र', 'चंद्र', 'चाँद', 'चांद', 'सोम'],
@@ -501,7 +605,6 @@ const PLANET_SYNONYMS = {
   Rahu: ['rahu', 'north node', 'राहु'],
   Ketu: ['ketu', 'south node', 'केतु'],
 };
-
 const HOUSE_WORDS = [
   { h: 1, terms: ['1st', 'first house', 'house 1', 'house one', 'bhava 1', 'प्रथम', 'पहला भाव', 'पहले भाव', 'पहला घर'] },
   { h: 2, terms: ['2nd', 'second house', 'house 2', 'house two', 'bhava 2', 'द्वितीय', 'दूसरा भाव', 'दूसरे भाव', 'दूसरा घर'] },
@@ -517,25 +620,10 @@ const HOUSE_WORDS = [
   { h: 12, terms: ['12th', 'twelfth house', 'house 12', 'house twelve', 'bhava 12', 'द्वादश', 'बारहवां भाव', 'बारहवाँ भाव', 'बारहवें भाव'] },
 ];
 
-function degRounded(val) {
-  return Math.floor(val % 30);
-}
-
-function signSpoken(signId, lang) {
-  const s = SIGN_NAMES[signId];
-  return lang === 'hi' ? s.hi : `${s.en} (${s.sa})`;
-}
-
-function nakSpoken(enName, lang) {
-  return lang === 'hi' ? (NAKSHATRAS_HI[enName] || enName) : enName;
-}
-
-function planetSpoken(name, lang) {
-  const m = PLANET_META[name];
-  if (!m) return name;
-  return lang === 'hi' ? m.hi : (name === 'Lagna' ? 'Lagna' : `${name} (${m.sa})`);
-}
-
+function degRounded(val) { return Math.floor(val % 30); }
+function signSpoken(signId, lang) { const s = SIGN_NAMES[signId]; return lang === 'hi' ? s.hi : `${s.en} (${s.sa})`; }
+function nakSpoken(enName, lang) { return lang === 'hi' ? (NAKSHATRAS_HI[enName] || enName) : enName; }
+function planetSpoken(name, lang) { const m = PLANET_META[name]; return m ? (lang === 'hi' ? m.hi : (name === 'Lagna' ? 'Lagna' : `${name} (${m.sa})`)) : name; }
 function dignityText(info, lang) {
   if (!info.dignity) return '';
   if (lang === 'hi') {
@@ -552,140 +640,90 @@ function dignityText(info, lang) {
 
 function buildPlanetAnswer(planetName, chart, lang) {
   const info = chart.planets[planetName];
-  const d = degRounded(info.degInSign);
-  const h = info.house;
-  const s = signSpoken(info.sign, lang);
-  const nak = nakSpoken(info.nakshatra.name, lang);
-  const d9 = signSpoken(info.navamsa, lang);
-  const d10 = signSpoken(info.d10, lang);
+  const d = degRounded(info.degInSign), h = info.house;
+  const s = signSpoken(info.sign, lang), nak = nakSpoken(info.nakshatra.name, lang);
+  const d9 = signSpoken(info.navamsa, lang), d10 = signSpoken(info.d10, lang);
   const lord = planetSpoken(info.nakshatra.lord, lang);
   const aspects = getAspectedHouses(planetName, h).map((ah) => `H${ah}`).join(', ');
   const combust = isCombust(planetName, info.degree, chart.planets.Sun.degree);
 
   if (lang === 'hi') {
-    const retro = info.retrograde ? ' वक्री अवस्था में' : '';
-    const comb = combust ? ' यह सूर्य के निकट होने से अस्त है।' : '';
-    const vargo = info.vargottama ? ' यह वर्गोत्तम भी है, जो इसे विशेष बल देता है।' : '';
-    const text = `${planetSpoken(planetName, 'hi')} आपकी कुण्डली के ${HOUSE_HI_ORDINALS[h]} भाव में ${s} राशि में ${d} अंश पर${retro} स्थित है।\n\nयह ${nak} नक्षत्र के चरण ${info.pada} में है, जिसके स्वामी ${lord} हैं। इस भाव से ${HOUSE_THEME_SHORT_HI[h]} देखा जाता है। इसकी दृष्टि ${aspects} भावों पर पड़ रही है।${dignityText(info, 'hi')}${comb}${vargo}\n\nवर्ग स्थिति: नवमांश (D9) में यह ${d9} राशि (भाव ${info.d9House}) और दशमांश (D10) में ${d10} राशि (भाव ${info.d10House}) में है।`;
-    return { text, spokenText: text.replace(/\n+/g, ' '), house: h, planet: planetName, chartKey: 'd1' };
+    const text = `${planetSpoken(planetName, 'hi')} आपकी कुण्डली के ${HOUSE_HI_ORDINALS[h]} भाव में ${s} राशि में ${d} अंश पर${info.retrograde ? ' वक्री अवस्था में' : ''} स्थित है।\n\nयह ${nak} नक्षत्र के चरण ${info.pada} में है, जिसके स्वामी ${lord} हैं। इस भाव से ${HOUSE_THEME_SHORT_HI[h]} देखा जाता है। इसकी दृष्टि ${aspects} भावों पर पड़ रही है।${dignityText(info, 'hi')}${combust ? ' यह सूर्य के निकट होने से अस्त है।' : ''}${info.vargottama ? ' यह वर्गोत्तम भी है, जो इसे विशेष बल देता है।' : ''}\n\nवर्ग स्थिति: नवमांश (D9) में यह ${d9} राशि (भाव ${info.d9House}) और दशमांश (D10) में ${d10} राशि (भाव ${info.d10House}) में है।`;
+    return { text, house: h, planet: planetName, chartKey: 'd1' };
   }
-
-  const retro = info.retrograde ? ', retrograde,' : '';
-  const comb = combust ? ' It is also combust (close to the Sun), making its qualities more internalized.' : '';
-  const vargo = info.vargottama ? ' It is Vargottama across D1 and D9 for remarkable stability.' : '';
-  const text = `${planetSpoken(planetName, 'en')} sits in your ${ORDINAL_WORDS[h]} house in ${s} at ${d} degrees${retro} in ${nak} nakshatra, Pada ${info.pada} (ruled by ${info.nakshatra.lord}).\n\nThis house governs ${HOUSE_THEME_SHORT_EN[h]}, and from here it casts its Parashari aspect on ${aspects}.${dignityText(info, 'en')}${comb}${vargo}\n\nDivisional confirmation: In D9 Navamsa it occupies ${d9} (H${info.d9House}), and in D10 Dashamsa it sits in ${d10} (H${info.d10House}).`;
-  return { text, spokenText: text.replace(/\n+/g, ' '), house: h, planet: planetName, chartKey: 'd1' };
+  const text = `${planetSpoken(planetName, 'en')} sits in your ${ORDINAL_WORDS[h]} house in ${s} at ${d} degrees${info.retrograde ? ', retrograde,' : ''} in ${nak} nakshatra, Pada ${info.pada} (ruled by ${info.nakshatra.lord}).\n\nThis house governs ${HOUSE_THEME_SHORT_EN[h]}, and from here it casts its Parashari aspect on ${aspects}.${dignityText(info, 'en')}${combust ? ' It is also combust (close to the Sun).' : ''}${info.vargottama ? ' It is Vargottama across D1 and D9 for remarkable stability.' : ''}\n\nDivisional confirmation: In D9 Navamsa it occupies ${d9} (H${info.d9House}), and in D10 Dashamsa it sits in ${d10} (H${info.d10House}).`;
+  return { text, house: h, planet: planetName, chartKey: 'd1' };
 }
 
 function buildHouseAnswer(h, chart, lang) {
   const signId = chart.charts.d1.houseSigns[h];
-  const s = signSpoken(signId, lang);
-  const lord = SIGN_NAMES[signId].lord;
-  const occ = chart.charts.d1.houses[h];
-  const lordInfo = chart.planets[lord];
-
+  const s = signSpoken(signId, lang), lord = SIGN_NAMES[signId].lord;
+  const occ = chart.charts.d1.houses[h], lordInfo = chart.planets[lord];
   if (lang === 'hi') {
-    const occText = occ.length
-      ? `इस भाव में ${occ.map((p) => PLANET_META[p].hi).join(' और ')} स्थित ${occ.length > 1 ? 'हैं' : 'है'}।`
-      : 'यह भाव खाली है, इसलिए भावेश की स्थिति मुख्य परिणाम देगी।';
-    const text = `आपका ${HOUSE_HI_ORDINALS[h]} भाव ${HOUSE_THEME_SHORT_HI[h]} से जुड़ा है। यहाँ ${s} राशि है, जिसके स्वामी ${PLANET_META[lord].hi} हैं।\n\n${occText} भावेश ${PLANET_META[lord].hi} ${HOUSE_HI_ORDINALS[lordInfo.house]} भाव में ${SIGN_NAMES[lordInfo.sign].hi} राशि में ${degRounded(lordInfo.degInSign)} अंश पर स्थित हैं (${nakSpoken(lordInfo.nakshatra.name, 'hi')}, चरण ${lordInfo.pada})।${dignityText(lordInfo, 'hi')}`;
-    return { text, spokenText: text.replace(/\n+/g, ' '), house: h, planet: occ[0] || (h === 1 ? 'Lagna' : lord), chartKey: 'd1' };
+    const occText = occ.length ? `इस भाव में ${occ.map((p) => PLANET_META[p].hi).join(' और ')} स्थित ${occ.length > 1 ? 'हैं' : 'है'}।` : 'यह भाव खाली है, इसलिए भावेश की स्थिति मुख्य परिणाम देगी।';
+    return { text: `आपका ${HOUSE_HI_ORDINALS[h]} भाव ${HOUSE_THEME_SHORT_HI[h]} से जुड़ा है। यहाँ ${s} राशि है, जिसके स्वामी ${PLANET_META[lord].hi} हैं।\n\n${occText} भावेश ${PLANET_META[lord].hi} ${HOUSE_HI_ORDINALS[lordInfo.house]} भाव में ${SIGN_NAMES[lordInfo.sign].hi} राशि में ${degRounded(lordInfo.degInSign)} अंश पर स्थित हैं।${dignityText(lordInfo, 'hi')}`, house: h, planet: occ[0] || (h === 1 ? 'Lagna' : lord), chartKey: 'd1' };
   }
-
-  const occText = occ.length
-    ? `It holds ${occ.join(' and ')}.`
-    : 'It is unoccupied, so its lord plays the decisive role.';
-  const text = `Your ${ORDINAL_WORDS[h]} house governs ${HOUSE_THEME_SHORT_EN[h]}. It falls in ${s}, ruled by ${lord}.\n\n${occText} House lord ${lord} sits in your ${ORDINAL_WORDS[lordInfo.house]} house in ${SIGN_NAMES[lordInfo.sign].en} at ${degRounded(lordInfo.degInSign)} degrees (${lordInfo.nakshatra.name}, Pada ${lordInfo.pada}).${dignityText(lordInfo, 'en')}`;
-  return { text, spokenText: text.replace(/\n+/g, ' '), house: h, planet: occ[0] || (h === 1 ? 'Lagna' : lord), chartKey: 'd1' };
+  const occText = occ.length ? `It holds ${occ.join(' and ')}.` : 'It is unoccupied, so its lord plays the decisive role.';
+  return { text: `Your ${ORDINAL_WORDS[h]} house governs ${HOUSE_THEME_SHORT_EN[h]}. It falls in ${s}, ruled by ${lord}.\n\n${occText} House lord ${lord} sits in your ${ORDINAL_WORDS[lordInfo.house]} house in ${SIGN_NAMES[lordInfo.sign].en} at ${degRounded(lordInfo.degInSign)} degrees.${dignityText(lordInfo, 'en')}`, house: h, planet: occ[0] || (h === 1 ? 'Lagna' : lord), chartKey: 'd1' };
 }
 
 function buildLagnaAnswer(chart, lang) {
-  const lag = chart.lagna;
-  const lord = SIGN_NAMES[lag.sign].lord;
-  const lordInfo = chart.planets[lord];
-  if (lang === 'hi') {
-    const text = `आपका लग्न ${SIGN_NAMES[lag.sign].hi} (${SIGN_NAMES[lag.sign].sa}) है, ${degRounded(lag.degInSign)} अंश पर, ${nakSpoken(lag.nakshatra.name, 'hi')} नक्षत्र के चरण ${lag.pada} में। लग्नेश ${PLANET_META[lord].hi} ${HOUSE_HI_ORDINALS[lordInfo.house]} भाव में ${SIGN_NAMES[lordInfo.sign].hi} राशि में विराजमान हैं।`;
-    return { text, spokenText: text, house: 1, planet: 'Lagna', chartKey: 'd1' };
-  }
-  const text = `Your Lagna or Ascendant is ${SIGN_NAMES[lag.sign].en} (${SIGN_NAMES[lag.sign].sa}) at ${degRounded(lag.degInSign)} degrees, in ${lag.nakshatra.name} nakshatra, Pada ${lag.pada}. Your Lagna lord is ${lord}, placed in the ${ORDINAL_WORDS[lordInfo.house]} house in ${SIGN_NAMES[lordInfo.sign].en}.`;
-  return { text, spokenText: text, house: 1, planet: 'Lagna', chartKey: 'd1' };
+  const lag = chart.lagna, lord = SIGN_NAMES[lag.sign].lord, lordInfo = chart.planets[lord];
+  return lang === 'hi'
+    ? { text: `आपका लग्न ${SIGN_NAMES[lag.sign].hi} (${SIGN_NAMES[lag.sign].sa}) है, ${degRounded(lag.degInSign)} अंश पर, ${nakSpoken(lag.nakshatra.name, 'hi')} नक्षत्र के चरण ${lag.pada} में। लग्नेश ${PLANET_META[lord].hi} ${HOUSE_HI_ORDINALS[lordInfo.house]} भाव में ${SIGN_NAMES[lordInfo.sign].hi} राशि में विराजमान हैं।`, house: 1, planet: 'Lagna', chartKey: 'd1' }
+    : { text: `Your Lagna or Ascendant is ${SIGN_NAMES[lag.sign].en} (${SIGN_NAMES[lag.sign].sa}) at ${degRounded(lag.degInSign)} degrees, in ${lag.nakshatra.name} nakshatra, Pada ${lag.pada}. Your Lagna lord is ${lord}, placed in the ${ORDINAL_WORDS[lordInfo.house]} house in ${SIGN_NAMES[lordInfo.sign].en}.`, house: 1, planet: 'Lagna', chartKey: 'd1' };
 }
 
 function buildMoonAnswer(chart, lang) {
-  const moon = chart.planets.Moon;
-  const bal = chart.dasha.balance;
-  if (lang === 'hi') {
-    const text = `आपकी जन्म राशि ${SIGN_NAMES[moon.sign].hi} है। चन्द्रमा ${HOUSE_HI_ORDINALS[moon.house]} भाव में ${degRounded(moon.degInSign)} अंश पर, ${nakSpoken(moon.nakshatra.name, 'hi')} नक्षत्र के चरण ${moon.pada} में स्थित है, जिसके स्वामी ${PLANET_META[moon.nakshatra.lord].hi} हैं। जन्म के समय ${PLANET_META[bal.lord].hi} महादशा का ${bal.balanceYears.toFixed(1)} वर्ष शेष था।`;
-    return { text, spokenText: text, house: moon.house, planet: 'Moon', chartKey: 'd1' };
-  }
-  const text = `Your Moon sign or Janma Rashi is ${SIGN_NAMES[moon.sign].en} (${SIGN_NAMES[moon.sign].sa}). The Moon sits in your ${ORDINAL_WORDS[moon.house]} house at ${degRounded(moon.degInSign)} degrees, in ${moon.nakshatra.name} nakshatra, Pada ${moon.pada}, ruled by ${moon.nakshatra.lord}. At birth, ${bal.balanceYears.toFixed(1)} years of ${bal.lord} Mahadasha remained.`;
-  return { text, spokenText: text, house: moon.house, planet: 'Moon', chartKey: 'd1' };
+  const moon = chart.planets.Moon, bal = chart.dasha.balance;
+  return lang === 'hi'
+    ? { text: `आपकी जन्म राशि ${SIGN_NAMES[moon.sign].hi} है। चन्द्रमा ${HOUSE_HI_ORDINALS[moon.house]} भाव में ${degRounded(moon.degInSign)} अंश पर, ${nakSpoken(moon.nakshatra.name, 'hi')} नक्षत्र के चरण ${moon.pada} में स्थित है, जिसके स्वामी ${PLANET_META[moon.nakshatra.lord].hi} हैं। जन्म के समय ${PLANET_META[bal.lord].hi} महादशा का ${bal.balanceYears.toFixed(1)} वर्ष शेष था।`, house: moon.house, planet: 'Moon', chartKey: 'd1' }
+    : { text: `Your Moon sign or Janma Rashi is ${SIGN_NAMES[moon.sign].en} (${SIGN_NAMES[moon.sign].sa}). The Moon sits in your ${ORDINAL_WORDS[moon.house]} house at ${degRounded(moon.degInSign)} degrees, in ${moon.nakshatra.name} nakshatra, Pada ${moon.pada}, ruled by ${moon.nakshatra.lord}. At birth, ${bal.balanceYears.toFixed(1)} years of ${bal.lord} Mahadasha remained.`, house: moon.house, planet: 'Moon', chartKey: 'd1' };
 }
 
 function buildDashaAnswer(chart, lang) {
   const active = findActiveDasha(chart.dasha.mahadashas, Date.now());
-  if (!active) {
-    return { text: lang === 'hi' ? 'आज की तिथि इस 120 वर्षीय विंशोत्तरी दशा चक्र से बाहर है।' : 'Today falls outside this 120-year Vimshottari Dasha cycle.', house: null, planet: null, chartKey: 'd1' };
-  }
+  if (!active) return { text: lang === 'hi' ? 'आज की तिथि इस दशा चक्र से बाहर है।' : 'Today falls outside this 120-year Vimshottari Dasha cycle.', house: null, planet: null, chartKey: 'd1' };
   const mdHouse = chart.planets[active.md.lord]?.house || 1;
-  if (lang === 'hi') {
-    const text = `वर्तमान में आपकी ${PLANET_META[active.md.lord].hi} महादशा में ${PLANET_META[active.ad.lord].hi} अन्तर्दशा और ${PLANET_META[active.pad.lord].hi} प्रत्यन्तर्दशा चल रही है। यह अन्तर्दशा ${formatShortDate(active.ad.endMs)} तक रहेगी। महादशा स्वामी ${PLANET_META[active.md.lord].hi} आपकी कुण्डली के ${HOUSE_HI_ORDINALS[mdHouse]} भाव में स्थित हैं।`;
-    return { text, spokenText: text, house: mdHouse, planet: active.md.lord, chartKey: 'd1' };
-  }
-  const text = `You are currently running ${active.md.lord} Mahadasha, ${active.ad.lord} Antardasha, and ${active.pad.lord} Pratyantardasha. This Antardasha runs until ${formatShortDate(active.ad.endMs)}. Your Mahadasha lord ${active.md.lord} sits in the ${ORDINAL_WORDS[mdHouse]} house.`;
-  return { text, spokenText: text, house: mdHouse, planet: active.md.lord, chartKey: 'd1' };
+  return lang === 'hi'
+    ? { text: `वर्तमान में आपकी ${PLANET_META[active.md.lord].hi} महादशा में ${PLANET_META[active.ad.lord].hi} अन्तर्दशा और ${PLANET_META[active.pad.lord].hi} प्रत्यन्तर्दशा चल रही है। यह अन्तर्दशा ${formatShortDate(active.ad.endMs)} तक रहेगी। महादशा स्वामी ${PLANET_META[active.md.lord].hi} ${HOUSE_HI_ORDINALS[mdHouse]} भाव में स्थित हैं।`, house: mdHouse, planet: active.md.lord, chartKey: 'd1' }
+    : { text: `You are currently running ${active.md.lord} Mahadasha, ${active.ad.lord} Antardasha, and ${active.pad.lord} Pratyantardasha. This Antardasha runs until ${formatShortDate(active.ad.endMs)}. Your Mahadasha lord ${active.md.lord} sits in the ${ORDINAL_WORDS[mdHouse]} house.`, house: mdHouse, planet: active.md.lord, chartKey: 'd1' };
 }
 
 function buildMangalDoshaAnswer(chart, lang) {
-  const mars = chart.planets.Mars;
-  const moonHouse = chart.planets.Moon.house;
+  const mars = chart.planets.Mars, moonHouse = chart.planets.Moon.house;
   const doshaHouses = [1, 2, 4, 7, 8, 12];
   const fromLagna = doshaHouses.includes(mars.house);
   const relFromMoon = ((mars.house - moonHouse + 12) % 12) + 1;
   const fromMoon = doshaHouses.includes(relFromMoon);
-
   if (lang === 'hi') {
-    const status = fromLagna
-      ? `मंगल आपकी कुण्डली के ${HOUSE_HI_ORDINALS[mars.house]} भाव में ${SIGN_NAMES[mars.sign].hi} राशि में स्थित है, अतः लग्न से मंगल दोष बनता है।${fromMoon ? ' चन्द्र कुण्डली से भी मंगल दोष दिखता है।' : ''}`
-      : `मंगल आपकी कुण्डली के ${HOUSE_HI_ORDINALS[mars.house]} भाव में है, इसलिए लग्न से मंगल दोष नहीं है।${fromMoon ? ` हालांकि चन्द्रमा से यह ${HOUSE_HI_ORDINALS[relFromMoon]} भाव में है।` : ' चन्द्र कुण्डली से भी मंगल दोष नहीं है।'}`;
-    const text = `${status}\n\nवास्तविक प्रभाव शुभ गुरु दृष्टि, नवमांश बल और गुण मिलान देखकर ही तय किया जाता है। मंगलवार का अनुशासन, हनुमान चालीसा पाठ और धैर्यपूर्ण संवाद शुभ फल देते हैं।`;
-    return { text, spokenText: status, house: mars.house, planet: 'Mars', chartKey: 'd1' };
+    const status = fromLagna ? `मंगल आपकी कुण्डली के ${HOUSE_HI_ORDINALS[mars.house]} भाव में ${SIGN_NAMES[mars.sign].hi} राशि में स्थित है, अतः लग्न से मंगल दोष बनता है।${fromMoon ? ' चन्द्र कुण्डली से भी मंगल दोष दिखता है।' : ''}` : `मंगल आपकी कुण्डली के ${HOUSE_HI_ORDINALS[mars.house]} भाव में है, इसलिए लग्न से मंगल दोष नहीं है।`;
+    return { text: `${status}\n\nवास्तविक प्रभाव शुभ गुरु दृष्टि, नवमांश बल और गुण मिलान देखकर ही तय किया जाता है। मंगलवार का अनुशासन, हनुमान चालीसा पाठ और धैर्यपूर्ण संवाद शुभ फल देते हैं।`, house: mars.house, planet: 'Mars', chartKey: 'd1' };
   }
-  const status = fromLagna
-    ? `Mars sits in your ${ORDINAL_WORDS[mars.house]} house in ${SIGN_NAMES[mars.sign].en}, so Mangal Dosha is indicated from Lagna.${fromMoon ? ` It is also ${ORDINAL_WORDS[relFromMoon]} from the Moon.` : ''}`
-    : `Mars is placed in your ${ORDINAL_WORDS[mars.house]} house in ${SIGN_NAMES[mars.sign].en}, so there is no Mangal Dosha from Lagna.${fromMoon ? ` From the Moon it is in the ${ORDINAL_WORDS[relFromMoon]} house.` : ' It is absent from the Moon too.'}`;
-  const text = `${status}\n\nIn classical Parashari Jyotish, Jupiter's aspect, Mars's dignity, and D9 Navamsa strength always weigh heavily before reaching conclusions. Calm communication and regular Tuesday discipline harmonize Mars energy.`;
-  return { text, spokenText: status, house: mars.house, planet: 'Mars', chartKey: 'd1' };
+  const status = fromLagna ? `Mars sits in your ${ORDINAL_WORDS[mars.house]} house in ${SIGN_NAMES[mars.sign].en}, so Mangal Dosha is indicated from Lagna.${fromMoon ? ` It is also ${ORDINAL_WORDS[relFromMoon]} from the Moon.` : ''}` : `Mars is placed in your ${ORDINAL_WORDS[mars.house]} house in ${SIGN_NAMES[mars.sign].en}, so there is no Mangal Dosha from Lagna.`;
+  return { text: `${status}\n\nIn classical Parashari Jyotish, Jupiter's aspect, Mars's dignity, and D9 Navamsa strength always weigh heavily before reaching conclusions.`, house: mars.house, planet: 'Mars', chartKey: 'd1' };
 }
 
 export function buildFullReadingSegments(chart, lang = 'en') {
   const name = chart.profile.name || (lang === 'hi' ? 'आपकी' : 'your');
-  const lag = chart.lagna;
-  const moon = chart.planets.Moon;
-  const sun = chart.planets.Sun;
+  const lag = chart.lagna, moon = chart.planets.Moon, sun = chart.planets.Sun;
   const active = findActiveDasha(chart.dasha.mahadashas, Date.now());
   const segments = [];
-
   if (lang === 'hi') {
     segments.push({ text: `नमस्कार। आइए ${name} की उत्तर भारतीय जन्म कुण्डली का वैदिक विश्लेषण सुनते हैं। आपका लग्न ${SIGN_NAMES[lag.sign].hi} राशि में ${degRounded(lag.degInSign)} अंश पर ${nakSpoken(lag.nakshatra.name, 'hi')} नक्षत्र के चरण ${lag.pada} में है।`, house: 1, planet: 'Lagna', chartKey: 'd1' });
     segments.push({ text: `आपकी जन्म राशि ${SIGN_NAMES[moon.sign].hi} है। चन्द्रमा ${HOUSE_HI_ORDINALS[moon.house]} भाव में ${nakSpoken(moon.nakshatra.name, 'hi')} नक्षत्र, चरण ${moon.pada} में स्थित है।`, house: moon.house, planet: 'Moon', chartKey: 'd1' });
     segments.push({ text: `सूर्य ${HOUSE_HI_ORDINALS[sun.house]} भाव में ${SIGN_NAMES[sun.sign].hi} राशि में ${degRounded(sun.degInSign)} अंश पर विराजमान है।`, house: sun.house, planet: 'Sun', chartKey: 'd1' });
-    const h7 = buildHouseAnswer(7, chart, 'hi');
-    segments.push({ text: h7.spokenText, house: 7, planet: h7.planet, chartKey: 'd1' });
-    const h10 = buildHouseAnswer(10, chart, 'hi');
-    segments.push({ text: h10.spokenText, house: 10, planet: h10.planet, chartKey: 'd1' });
+    segments.push(buildHouseAnswer(7, chart, 'hi'));
+    segments.push(buildHouseAnswer(10, chart, 'hi'));
     if (active) segments.push(buildDashaAnswer(chart, 'hi'));
     segments.push({ text: 'गहन विस्तृत परामर्श के लिए नीचे कोई भी प्रश्न लिखें या माइक बटन दबाएं।', house: null, planet: null, chartKey: 'd1' });
     return segments;
   }
-
   segments.push({ text: `Namaste. Here is the Vedic Kundali reading for ${name}. Your Lagna is ${SIGN_NAMES[lag.sign].en} at ${degRounded(lag.degInSign)} degrees, in ${lag.nakshatra.name} nakshatra, Pada ${lag.pada}.`, house: 1, planet: 'Lagna', chartKey: 'd1' });
   segments.push({ text: `Your Moon sign or Janma Rashi is ${SIGN_NAMES[moon.sign].en}. The Moon sits in your ${ORDINAL_WORDS[moon.house]} house in ${moon.nakshatra.name} nakshatra, Pada ${moon.pada}, ruled by ${moon.nakshatra.lord}.`, house: moon.house, planet: 'Moon', chartKey: 'd1' });
   segments.push({ text: `The Sun is placed in your ${ORDINAL_WORDS[sun.house]} house in ${SIGN_NAMES[sun.sign].en} at ${degRounded(sun.degInSign)} degrees.`, house: sun.house, planet: 'Sun', chartKey: 'd1' });
-  const h7 = buildHouseAnswer(7, chart, 'en');
-  segments.push({ text: h7.spokenText, house: 7, planet: h7.planet, chartKey: 'd1' });
-  const h10 = buildHouseAnswer(10, chart, 'en');
-  segments.push({ text: h10.spokenText, house: 10, planet: h10.planet, chartKey: 'd1' });
+  segments.push(buildHouseAnswer(7, chart, 'en'));
+  segments.push(buildHouseAnswer(10, chart, 'en'));
   if (active) segments.push(buildDashaAnswer(chart, 'en'));
   segments.push({ text: 'Type any detailed question below or tap Ask by Voice for a deeper consultation.', house: null, planet: null, chartKey: 'd1' });
   return segments;
@@ -693,22 +731,16 @@ export function buildFullReadingSegments(chart, lang = 'en') {
 
 export function answerVoiceQuestion(rawQuery, chart, lang = 'en') {
   const q = (rawQuery || '').toLowerCase().trim();
-  if (!q) {
-    return { text: lang === 'hi' ? 'कृपया अपना प्रश्न लिखें या बोलें।' : 'Please type or speak your question.', house: null, planet: null, chartKey: 'd1' };
-  }
-  if (/(read|overview|summary|full chart|poori kundali|पूरी कुण्डली|पढ़ो|सुनाओ|बताओ कुंडली)/.test(q)) {
-    return { isFullReading: true, segments: buildFullReadingSegments(chart, lang) };
-  }
+  if (!q) return { text: lang === 'hi' ? 'कृपया अपना प्रश्न लिखें या बोलें।' : 'Please type or speak your question.', house: null, planet: null, chartKey: 'd1' };
+  if (/(read|overview|summary|full chart|poori kundali|पूरी कुण्डली|पढ़ो|सुनाओ|बताओ कुंडली)/.test(q)) return { isFullReading: true, segments: buildFullReadingSegments(chart, lang) };
   if (/(mangal dosh|manglik|kuja dosh|मंगल दोष|मांगलिक)/.test(q)) return buildMangalDoshaAnswer(chart, lang);
   if (/(personality|nature|swabhav|about me|character|स्वभाव|व्यक्तित्व|मेरे बारे)/.test(q)) {
-    const lag = buildLagnaAnswer(chart, lang);
-    const moon = buildMoonAnswer(chart, lang);
-    return { text: `${lag.text}\n\n${moon.text}`, spokenText: `${lag.text} ${moon.text}`, house: 1, planet: 'Lagna', chartKey: 'd1' };
+    const lag = buildLagnaAnswer(chart, lang), moon = buildMoonAnswer(chart, lang);
+    return { text: `${lag.text}\n\n${moon.text}`, house: 1, planet: 'Lagna', chartKey: 'd1' };
   }
   if (/(dasha|mahadasha|antardasha|period|timing|दशा|महादशा|अन्तर्दशा|अंतर्दशा|समय)/.test(q)) return buildDashaAnswer(chart, lang);
   if (/(nakshatra|star|pada|moon sign|janma rashi|my rashi|meri rashi|rashi|नक्षत्र|चरण|जन्म राशि|मेरी राशि)/.test(q) && !/(sun|surya|सूर्य)/.test(q)) return buildMoonAnswer(chart, lang);
   if (/(lagna|ascendant|rising|first house|1st house|लग्न|उदित)/.test(q)) return buildLagnaAnswer(chart, lang);
-
   for (const [planet, terms] of Object.entries(PLANET_SYNONYMS)) {
     if (terms.some((term) => q.includes(term))) return buildPlanetAnswer(planet, chart, lang);
   }
@@ -723,14 +755,12 @@ export function answerVoiceQuestion(rawQuery, chart, lang = 'en') {
   if (/(marriage|shaadi|shadi|partner|spouse|wife|husband|love|relationship|विवाह|शादी|जीवनसाथी|रिश्ता)/.test(q)) {
     const base = buildHouseAnswer(7, chart, lang);
     const d9Lag = signSpoken(chart.charts.d9.lagnaSign, lang);
-    const extra = lang === 'hi' ? `नवमांश (D9) लग्न ${d9Lag} राशि में है।` : `Your D9 Navamsa Lagna is ${d9Lag}.`;
-    return { ...base, text: `${base.text}\n\n${extra}`, chartKey: 'd1' };
+    return { ...base, text: `${base.text}\n\n${lang === 'hi' ? `नवमांश (D9) लग्न ${d9Lag} राशि में है।` : `Your D9 Navamsa Lagna is ${d9Lag}.`}`, chartKey: 'd1' };
   }
   if (/(career|job|work|business|profession|naukri|promotion|करियर|नौकरी|व्यवसाय|काम|कर्म)/.test(q)) {
     const base = buildHouseAnswer(10, chart, lang);
     const d10Lag = signSpoken(chart.charts.d10.lagnaSign, lang);
-    const extra = lang === 'hi' ? `दशमांश (D10) लग्न ${d10Lag} राशि में है।` : `Your D10 Dashamsa Lagna is ${d10Lag}.`;
-    return { ...base, text: `${base.text}\n\n${extra}`, chartKey: 'd1' };
+    return { ...base, text: `${base.text}\n\n${lang === 'hi' ? `दशमांश (D10) लग्न ${d10Lag} राशि में है।` : `Your D10 Dashamsa Lagna is ${d10Lag}.`}`, chartKey: 'd1' };
   }
   if (/(foreign|abroad|travel|settlement|videsh|विदेश|यात्रा)/.test(q)) return buildHouseAnswer(12, chart, lang);
   if (/(wealth|money|finance|income|paisa|salary|धन|पैसा|आय|संपत्ति)/.test(q)) return buildHouseAnswer(2, chart, lang);
@@ -743,7 +773,6 @@ export function answerVoiceQuestion(rawQuery, chart, lang = 'en') {
       ? { text: lang === 'hi' ? `वर्गोत्तम ग्रह: ${list.map((n) => PLANET_META[n].hi).join(', ')}।` : `Vargottama planets: ${list.join(', ')}.`, house: chart.planets[list[0]].house, planet: list[0], chartKey: 'd1' }
       : { text: lang === 'hi' ? 'कोई ग्रह वर्गोत्तम नहीं है।' : 'No Vargottama planets in this chart.', house: null, planet: null, chartKey: 'd1' };
   }
-
   return {
     text: lang === 'hi'
       ? 'विस्तृत वैदिक विश्लेषण के लिए आप किसी भी ग्रह, भाव (1–12), मंगल दोष, विवाह (D9), करियर (D10), धन, विदेश यात्रा या दशा के बारे में पूछ सकते हैं।'
@@ -752,7 +781,7 @@ export function answerVoiceQuestion(rawQuery, chart, lang = 'en') {
   };
 }
 
-// ==================== Web Speech + Conversation Controller ====================
+// ==================== Real Human Neural TTS + Web Speech Fallback Controller ====================
 export class VoiceKundaliAgent {
   constructor(callbacks = {}) {
     this.onStateChange = callbacks.onStateChange || (() => {});
@@ -766,6 +795,9 @@ export class VoiceKundaliAgent {
     this.voices = [];
     this.history = [];
     this.lastFullAnswer = '';
+    this.activeAudio = null;
+    this.activeAudioUrls = [];
+    this.ttsAbort = null;
 
     this.speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
     const Rec = typeof window !== 'undefined'
@@ -795,7 +827,9 @@ export class VoiceKundaliAgent {
     const lower = bcp47.toLowerCase();
     if (lower.startsWith('hi')) {
       return (
-        this.voices.find((v) => v.lang.toLowerCase() === 'hi-in' && /google|microsoft|natural|lekha/i.test(v.name))
+        this.voices.find((v) => /microsoft\s*(swara|madhur).*online|natural/i.test(v.name) && v.lang.toLowerCase().startsWith('hi'))
+        || this.voices.find((v) => /google/i.test(v.name) && v.lang.toLowerCase() === 'hi-in')
+        || this.voices.find((v) => v.lang.toLowerCase() === 'hi-in' && /lekha|neural|natural/i.test(v.name))
         || this.voices.find((v) => v.lang.toLowerCase() === 'hi-in')
         || this.voices.find((v) => v.lang.toLowerCase().startsWith('hi'))
         || this.voices.find((v) => /hindi/i.test(v.name))
@@ -803,8 +837,11 @@ export class VoiceKundaliAgent {
       );
     }
     return (
-      this.voices.find((v) => v.lang.toLowerCase() === 'en-in' && /google|microsoft|natural|rishi|veena|heera|neerja/i.test(v.name))
+      this.voices.find((v) => /microsoft\s*(neerja|prabhat).*online|natural/i.test(v.name))
+      || this.voices.find((v) => /google/i.test(v.name) && v.lang.toLowerCase() === 'en-in')
+      || this.voices.find((v) => v.lang.toLowerCase() === 'en-in' && /rishi|veena|heera|neural|natural/i.test(v.name))
       || this.voices.find((v) => v.lang.toLowerCase() === 'en-in')
+      || this.voices.find((v) => /google.*uk english male|microsoft.*online/i.test(v.name))
       || this.voices.find((v) => v.lang.toLowerCase() === 'en-gb')
       || this.voices.find((v) => v.lang.toLowerCase().startsWith('en'))
       || null
@@ -815,8 +852,27 @@ export class VoiceKundaliAgent {
     this.lang = lang === 'hi' ? 'hi' : 'en';
   }
 
+  cleanupAudio() {
+    if (this.ttsAbort) {
+      try { this.ttsAbort.abort(); } catch { /* ignore */ }
+      this.ttsAbort = null;
+    }
+    if (this.activeAudio) {
+      try {
+        this.activeAudio.pause();
+        this.activeAudio.src = '';
+      } catch { /* ignore */ }
+      this.activeAudio = null;
+    }
+    while (this.activeAudioUrls.length) {
+      const u = this.activeAudioUrls.pop();
+      try { URL.revokeObjectURL(u); } catch { /* ignore */ }
+    }
+  }
+
   stop() {
     this.sessionId += 1;
+    this.cleanupAudio();
     if (this.listening && this.recognition) {
       try { this.recognition.abort(); } catch { /* ignore */ }
       this.listening = false;
@@ -829,18 +885,217 @@ export class VoiceKundaliAgent {
     this.onStateChange({ status: 'idle' });
   }
 
+  /**
+   * Speaks the quick instant acknowledgment cue while Gemini analyzes the Kundali.
+   * Returns a promise that resolves when the cue finishes (or times out safely) so
+   * the human voice doesn't abruptly cut the cue off mid-sentence.
+   */
+  speakThinkingCue(text, activeSession) {
+    if (!this.speechSupported) return Promise.resolve();
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(done, 7000);
+      try {
+        window.speechSynthesis.cancel();
+        const bcp47 = this.lang === 'hi' ? 'hi-IN' : 'en-IN';
+        const voice = this.pickBestVoice(bcp47);
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = bcp47;
+        if (voice) utter.voice = voice;
+        utter.rate = this.lang === 'hi' ? 0.93 : 0.95;
+        utter.pitch = 0.96;
+        utter.onend = done;
+        utter.onerror = done;
+        if (activeSession !== this.sessionId) {
+          done();
+          return;
+        }
+        window.speechSynthesis.speak(utter);
+      } catch {
+        done();
+      }
+    });
+  }
+
+  /**
+   * Plays an audio WAV Blob URL and resolves when finished or aborted.
+   */
+  playWavUrl(url, activeSession) {
+    return new Promise((resolve) => {
+      if (activeSession !== this.sessionId) {
+        resolve('aborted');
+        return;
+      }
+      const audio = new Audio(url);
+      audio.preload = 'auto';
+      this.activeAudio = audio;
+      this.activeAudioUrls.push(url);
+
+      audio.onended = () => {
+        if (this.activeAudio === audio) this.activeAudio = null;
+        resolve('ended');
+      };
+      audio.onerror = () => {
+        if (this.activeAudio === audio) this.activeAudio = null;
+        resolve('error');
+      };
+      audio.play().catch(() => {
+        if (this.activeAudio === audio) this.activeAudio = null;
+        resolve('error');
+      });
+    });
+  }
+
+  /**
+   * Plays full text using real human Gemini Neural TTS with pipelined chunk pre-fetching,
+   * automatically falling back to chunked natural browser TTS if unavailable.
+   */
+  async speakFullWithBestVoice(fullText, { house = null, planet = null, chartKey = 'd1', source = 'gemini', model = '', cuePromise = null } = {}) {
+    const activeSession = this.sessionId;
+    this.cleanupAudio();
+
+    this.speaking = true;
+    this.onTranscript({ agent: fullText });
+    if (house !== null || planet !== null) {
+      this.onHighlight({ house, planet, chartKey });
+    }
+
+    const cfg = getAIConfig();
+    const useGeminiTts = Boolean(cfg.apiKey && cfg.ttsVoice !== 'browser');
+
+    if (useGeminiTts) {
+      const chunks = splitIntoSpeechChunks(fullText, 460, this.lang);
+      const abortCtrl = new AbortController();
+      this.ttsAbort = abortCtrl;
+
+      this.onStateChange({
+        status: 'synthesizing',
+        message: this.lang === 'hi'
+          ? 'मानवीय आवाज़ तैयार हो रही है…'
+          : `Preparing natural voice (${cfg.ttsVoice})…`,
+      });
+
+      try {
+        // Pipeline: synthesize chunk 0 IN PARALLEL with the thinking cue!
+        let nextPromise = synthesizeGeminiTtsChunk(chunks[0], this.lang, cfg, abortCtrl.signal);
+        for (let i = 0; i < chunks.length; i++) {
+          const wavUrl = await nextPromise;
+          if (activeSession !== this.sessionId) return;
+
+          if (i === 0 && cuePromise) {
+            await cuePromise;
+            if (activeSession !== this.sessionId) return;
+          }
+          if (i === 0 && this.speechSupported) {
+            try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
+          }
+
+          if (i + 1 < chunks.length) {
+            nextPromise = synthesizeGeminiTtsChunk(chunks[i + 1], this.lang, cfg, abortCtrl.signal)
+              .catch(() => null);
+          }
+
+          this.onStateChange({ status: 'speaking', source: 'gemini-tts', voiceName: cfg.ttsVoice, model });
+          const outcome = await this.playWavUrl(wavUrl, activeSession);
+          if (activeSession !== this.sessionId || outcome === 'aborted') return;
+          if (outcome === 'error') throw new Error('Audio playback blocked');
+          if (i + 1 < chunks.length) {
+            const prefetched = await nextPromise;
+            if (!prefetched) {
+              // Gracefully continue remaining chunks with browser voice
+              this.speakBrowserChunks(chunks.slice(i + 1), fullText, activeSession, source);
+              return;
+            }
+            nextPromise = Promise.resolve(prefetched);
+          }
+        }
+        this.cleanupAudio();
+        this.speaking = false;
+        this.onStateChange({ status: 'idle' });
+        return;
+      } catch (err) {
+        if (err.name === 'AbortError' || activeSession !== this.sessionId) return;
+        // Fall through cleanly to natural chunked browser TTS!
+      }
+    }
+
+    if (cuePromise) {
+      await cuePromise;
+      if (activeSession !== this.sessionId) return;
+    }
+    if (this.speechSupported) {
+      try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
+    }
+
+    // Enhanced natural browser voice reading EVERY single word chunk-by-chunk
+    const chunks = splitIntoSpeechChunks(fullText, 190, this.lang);
+    this.speakBrowserChunks(chunks, fullText, activeSession, source);
+  }
+
+  speakBrowserChunks(chunks, displayText, activeSession, source = 'local') {
+    if (!this.speechSupported) {
+      this.speaking = false;
+      this.onStateChange({ status: 'idle' });
+      return;
+    }
+
+    const bcp47 = this.lang === 'hi' ? 'hi-IN' : 'en-IN';
+    const voice = this.pickBestVoice(bcp47);
+
+    const speakIdx = (idx) => {
+      if (activeSession !== this.sessionId) return;
+      if (idx >= chunks.length) {
+        this.speaking = false;
+        this.onStateChange({ status: 'idle' });
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance(sanitizeForSpeech(chunks[idx], this.lang));
+      utter.lang = bcp47;
+      if (voice) utter.voice = voice;
+      utter.rate = this.lang === 'hi' ? 0.92 : 0.94;
+      utter.pitch = 0.96;
+
+      utter.onstart = () => {
+        if (activeSession !== this.sessionId) return;
+        this.onStateChange({ status: 'speaking', source });
+        this.onTranscript({ agent: displayText });
+      };
+      utter.onend = () => {
+        if (activeSession !== this.sessionId) return;
+        setTimeout(() => speakIdx(idx + 1), 240);
+      };
+      utter.onerror = () => {
+        if (activeSession !== this.sessionId) return;
+        this.speaking = false;
+        this.onStateChange({
+          status: 'error',
+          message: this.lang === 'hi' ? 'आवाज़ उपलब्ध नहीं — पूरा उत्तर नीचे पढ़ें।' : 'Audio unavailable — read the full consultation below.',
+        });
+      };
+
+      this.onStateChange({ status: 'speaking', source });
+      this.onTranscript({ agent: displayText });
+      try {
+        window.speechSynthesis.speak(utter);
+      } catch {
+        this.speaking = false;
+        this.onStateChange({ status: 'idle' });
+      }
+    };
+
+    speakIdx(0);
+  }
+
   speakFullLastAnswer() {
     if (!this.lastFullAnswer) return;
-    // Break long paragraphs into comfortable utterances so Android/Chrome never truncates TTS at ~15s!
-    const chunks = this.lastFullAnswer
-      .split(/\n+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .flatMap((para) => {
-        if (para.length <= 220) return [para];
-        return para.match(/[^.।!?]+[.।!?]*/g)?.map((x) => x.trim()).filter(Boolean) || [para];
-      });
-    this.speakSegments(chunks.map((c) => ({ text: c, displayText: this.lastFullAnswer, source: 'gemini' })));
+    this.stop();
+    this.speakFullWithBestVoice(this.lastFullAnswer, { source: 'gemini' });
   }
 
   speakSegments(segments) {
@@ -848,11 +1103,28 @@ export class VoiceKundaliAgent {
     if (!segments || !segments.length) return;
     const activeSession = this.sessionId;
     this.speaking = true;
+    const fullCombined = segments.map((s) => s.text).join('\n\n');
+    this.lastFullAnswer = fullCombined;
+
     const bcp47 = this.lang === 'hi' ? 'hi-IN' : 'en-IN';
     const voice = this.pickBestVoice(bcp47);
 
+    // If user wants real human Gemini TTS for Read Kundali too, play complete reading sequentially!
+    const cfg = getAIConfig();
+    if (cfg.apiKey && cfg.ttsVoice !== 'browser') {
+      this.speakFullWithBestVoice(fullCombined, {
+        house: segments[0].house ?? null,
+        planet: segments[0].planet ?? null,
+        chartKey: segments[0].chartKey || 'd1',
+        source: 'gemini-tts',
+      });
+      return;
+    }
+
     if (!this.speechSupported) {
-      this.playTextOnly(segments, activeSession);
+      this.onTranscript({ agent: fullCombined });
+      this.speaking = false;
+      this.onStateChange({ status: 'idle' });
       return;
     }
 
@@ -863,70 +1135,35 @@ export class VoiceKundaliAgent {
         this.onStateChange({ status: 'idle' });
         return;
       }
-
       const seg = segments[idx];
-      const speakText = seg.spokenText || seg.text;
-      const shownText = seg.displayText || seg.text;
-      const utter = new SpeechSynthesisUtterance(speakText);
+      const utter = new SpeechSynthesisUtterance(sanitizeForSpeech(seg.text, this.lang));
       utter.lang = bcp47;
       if (voice) utter.voice = voice;
-      utter.rate = this.lang === 'hi' ? 0.96 : 0.98;
-      utter.pitch = 1;
+      utter.rate = this.lang === 'hi' ? 0.92 : 0.94;
+      utter.pitch = 0.96;
 
       utter.onstart = () => {
         if (activeSession !== this.sessionId) return;
-        this.onStateChange({ status: 'speaking', source: seg.source || 'local', model: seg.model });
-        this.onTranscript({ agent: shownText });
-        if (seg.house !== undefined || seg.planet !== undefined) {
-          this.onHighlight({ house: seg.house ?? null, planet: seg.planet ?? null, chartKey: seg.chartKey || 'd1' });
-        }
+        this.onStateChange({ status: 'speaking', source: seg.source || 'local' });
+        this.onTranscript({ agent: seg.text });
+        this.onHighlight({ house: seg.house ?? null, planet: seg.planet ?? null, chartKey: seg.chartKey || 'd1' });
       };
-
       utter.onend = () => {
         if (activeSession !== this.sessionId) return;
-        setTimeout(() => speakNext(idx + 1), 180);
+        setTimeout(() => speakNext(idx + 1), 240);
       };
-
       utter.onerror = () => {
         if (activeSession !== this.sessionId) return;
         this.speaking = false;
-        this.onStateChange({
-          status: 'error',
-          message: this.lang === 'hi' ? 'आवाज़ उपलब्ध नहीं — पूरा उत्तर नीचे पढ़ें।' : 'Audio unavailable — read the full consultation below.',
-        });
+        this.onStateChange({ status: 'idle' });
       };
 
-      this.onStateChange({ status: 'speaking', source: seg.source || 'local', model: seg.model });
-      this.onTranscript({ agent: shownText });
-      if (seg.house !== undefined || seg.planet !== undefined) {
-        this.onHighlight({ house: seg.house ?? null, planet: seg.planet ?? null, chartKey: seg.chartKey || 'd1' });
-      }
-
-      try {
-        window.speechSynthesis.speak(utter);
-      } catch {
-        this.playTextOnly(segments.slice(idx), activeSession);
-      }
-    };
-
-    speakNext(0);
-  }
-
-  playTextOnly(segments, activeSession) {
-    let idx = 0;
-    const step = () => {
-      if (activeSession !== this.sessionId || idx >= segments.length) {
-        this.speaking = false;
-        this.onStateChange({ status: 'idle' });
-        return;
-      }
-      const seg = segments[idx++];
-      this.onStateChange({ status: 'speaking', source: seg.source || 'local', model: seg.model });
-      this.onTranscript({ agent: seg.displayText || seg.text });
+      this.onStateChange({ status: 'speaking', source: seg.source || 'local' });
+      this.onTranscript({ agent: seg.text });
       this.onHighlight({ house: seg.house ?? null, planet: seg.planet ?? null, chartKey: seg.chartKey || 'd1' });
-      setTimeout(step, 3400);
+      try { window.speechSynthesis.speak(utter); } catch { this.speaking = false; }
     };
-    step();
+    speakNext(0);
   }
 
   readKundali(chart) {
@@ -940,42 +1177,71 @@ export class VoiceKundaliAgent {
 
     this.stop();
     const currentSession = this.sessionId;
-    this.onTranscript({ user: clean, agent: '' });
-
     const aiCfg = getAIConfig();
-    let fallbackNotice = '';
 
+    // Immediately show & speak warm Acharya acknowledgment cue while analyzing the Kundali!
     if (aiCfg.apiKey) {
-      this.onStateChange({ status: 'thinking' });
+      const cue = nextThinkingCue(this.lang);
+      this.onStateChange({ status: 'thinking', message: cue });
+      this.onTranscript({ user: clean, agent: cue });
+      const cuePromise = this.speakThinkingCue(cue, currentSession);
+
       try {
         const aiRes = await askGeminiWithChart(clean, chart, this.lang, aiCfg, this.history);
         if (currentSession !== this.sessionId) return;
 
-        // Persist turn in short consultation memory for natural follow-up questions
         this.history.push({ role: 'user', text: clean });
         this.history.push({ role: 'model', text: aiRes.text });
         if (this.history.length > 8) this.history = this.history.slice(-8);
         this.lastFullAnswer = aiRes.text;
 
-        this.speakSegments([aiRes]);
+        // Speak the ENTIRE detailed answer word-for-word in natural human voice!
+        await this.speakFullWithBestVoice(aiRes.text, {
+          house: aiRes.house,
+          planet: aiRes.planet,
+          chartKey: aiRes.chartKey,
+          source: 'gemini',
+          model: aiRes.model,
+          cuePromise,
+        });
         return;
       } catch (err) {
         if (currentSession !== this.sessionId) return;
-        fallbackNotice = this.lang === 'hi'
+        const localRes = answerVoiceQuestion(clean, chart, this.lang);
+        const notice = this.lang === 'hi'
           ? `[AI त्रुटि: ${err.message}]`
           : `[AI unavailable: ${err.message}]`;
+        if (localRes.isFullReading) {
+          this.speakSegments(localRes.segments);
+          this.onStateChange({ status: 'error', message: notice });
+        } else {
+          this.lastFullAnswer = localRes.text;
+          this.speakFullWithBestVoice(localRes.text, {
+            house: localRes.house,
+            planet: localRes.planet,
+            chartKey: localRes.chartKey,
+            source: 'local',
+            cuePromise,
+          });
+          this.onStateChange({ status: 'error', message: notice });
+        }
+        return;
       }
     }
 
+    // No API key: instant full deterministic response
+    this.onTranscript({ user: clean, agent: '' });
     const res = answerVoiceQuestion(clean, chart, this.lang);
     if (res.isFullReading) {
       this.speakSegments(res.segments);
     } else {
       this.lastFullAnswer = res.text;
-      this.speakSegments([res]);
-      if (fallbackNotice) {
-        this.onStateChange({ status: 'error', message: fallbackNotice });
-      }
+      await this.speakFullWithBestVoice(res.text, {
+        house: res.house,
+        planet: res.planet,
+        chartKey: res.chartKey,
+        source: 'local',
+      });
     }
   }
 
@@ -1033,11 +1299,8 @@ export class VoiceKundaliAgent {
     rec.onend = () => {
       const heard = finalHeard.trim();
       this.listening = false;
-      if (heard) {
-        this.askText(heard, chart);
-      } else if (!this.speaking) {
-        this.onStateChange({ status: 'idle' });
-      }
+      if (heard) this.askText(heard, chart);
+      else if (!this.speaking) this.onStateChange({ status: 'idle' });
     };
 
     try {
