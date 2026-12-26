@@ -1,0 +1,137 @@
+import { SIGN_NAMES, PLANET_META } from '../engine/vedicConstants.js';
+
+// Canonical centroids and Rashi-number anchors for classic North Indian diamond Kundali (420x420)
+const NORTH_HOUSES = {
+  1:  { cx: 210, cy: 102, sx: 210, sy: 180 },
+  2:  { cx: 106, cy: 50,  sx: 106, sy: 88  },
+  3:  { cx: 52,  cy: 106, sx: 89,  sy: 106 },
+  4:  { cx: 106, cy: 210, sx: 182, sy: 210 },
+  5:  { cx: 52,  cy: 314, sx: 89,  sy: 314 },
+  6:  { cx: 106, cy: 370, sx: 106, sy: 332 },
+  7:  { cx: 210, cy: 318, sx: 210, sy: 240 },
+  8:  { cx: 314, cy: 370, sx: 314, sy: 332 },
+  9:  { cx: 368, cy: 314, sx: 331, sy: 314 },
+  10: { cx: 314, cy: 210, sx: 238, sy: 210 },
+  11: { cx: 368, cy: 106, sx: 331, sy: 106 },
+  12: { cx: 314, cy: 50,  sx: 314, sy: 88  },
+};
+
+function escapeXml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatPlanetToken(name, chartData, chartKey, showDegrees = false, lang = 'en') {
+  const meta = PLANET_META[name] || { abbr: name.slice(0, 2), hiAbbr: name.slice(0, 2), sa: name, hi: name };
+  const abbr = lang === 'hi' ? meta.hiAbbr : meta.abbr;
+  if (name === 'Lagna') {
+    const deg = showDegrees ? ` ${Math.floor(chartData.lagna.degInSign)}°` : '';
+    const s = SIGN_NAMES[chartData.lagna.sign];
+    return {
+      text: `${abbr}${deg}`,
+      title: lang === 'hi'
+        ? `लग्न · ${chartData.lagna.formattedDeg} · ${s.hi}`
+        : `Lagna (Ascendant) · ${chartData.lagna.formattedDeg} · ${s.full}`,
+    };
+  }
+  const p = chartData.planets[name];
+  const retro = p.retrograde ? '*' : '';
+  const deg = showDegrees && chartKey === 'd1' ? ` ${Math.floor(p.degInSign)}°` : '';
+  const dignityMark = p.dignity?.key === 'exalted' && chartKey === 'd1' ? '↑'
+    : p.dignity?.key === 'debilitated' && chartKey === 'd1' ? '↓'
+    : '';
+  const signId = chartKey === 'd1' ? p.sign : chartKey === 'd9' ? p.navamsa : p.d10;
+  const s = SIGN_NAMES[signId];
+  return {
+    text: `${abbr}${retro}${dignityMark}${deg}`,
+    title: lang === 'hi'
+      ? `${meta.hi} · ${p.formattedDeg} · ${s.hi}${p.retrograde ? ' · वक्री' : ''}`
+      : `${name} (${meta.sa}) · ${p.formattedDeg} · ${s.full}${p.retrograde ? ' · Retrograde' : ''}`,
+  };
+}
+
+/**
+ * Classic North Indian Diamond Kundali SVG Renderer (Vedic Jyotish style · EN & Hindi)
+ */
+export function renderNorthIndianChart(chartObj, chartData, chartKey, options = {}) {
+  const {
+    title = 'D1',
+    subtitle = 'Rashi',
+    selectedPlanet = null,
+    showDegrees = false,
+    lang = 'en',
+  } = options;
+
+  let houseNodes = '';
+  for (let h = 1; h <= 12; h++) {
+    const pos = NORTH_HOUSES[h];
+    const signNum = chartObj.houseSigns[h];
+    const signInfo = SIGN_NAMES[signNum];
+    const occupants = [...chartObj.houses[h]];
+    const hasHighlight = selectedPlanet && (occupants.includes(selectedPlanet) || (selectedPlanet === 'Lagna' && h === 1));
+
+    const items = [];
+    if (h === 1) {
+      items.push({ name: 'Lagna', ...formatPlanetToken('Lagna', chartData, chartKey, showDegrees, lang) });
+    }
+    for (const pName of occupants) {
+      items.push({ name: pName, ...formatPlanetToken(pName, chartData, chartKey, showDegrees, lang) });
+    }
+
+    const isNarrow = h === 3 || h === 5 || h === 9 || h === 11;
+    const cols = isNarrow
+      ? (showDegrees && chartKey === 'd1' ? 1 : (items.length > 3 ? 2 : 1))
+      : (items.length === 1 ? 1 : 2);
+    const actualCols = Math.max(1, Math.min(cols, items.length));
+    const rows = Math.ceil(items.length / actualCols);
+    const colGap = isNarrow ? 34 : (showDegrees && chartKey === 'd1' ? 58 : 42);
+    const rowGap = isNarrow ? (showDegrees && chartKey === 'd1' ? 16 : 18) : 21;
+    const fontSize = isNarrow ? (items.length > 3 ? 11.5 : 13) : (showDegrees && chartKey === 'd1' ? 12 : 14);
+    const startY = pos.cy - ((rows - 1) * rowGap) / 2;
+
+    let planetSvg = '';
+    items.forEach((item, idx) => {
+      const r = Math.floor(idx / actualCols);
+      const c = idx % actualCols;
+      const itemsInRow = r === rows - 1 ? items.length - r * actualCols : actualCols;
+      const rowStartX = pos.cx - ((itemsInRow - 1) * colGap) / 2;
+      const x = rowStartX + c * colGap;
+      const y = startY + r * rowGap;
+      const isSelected = selectedPlanet === item.name;
+      const isLagna = item.name === 'Lagna';
+      const fillClass = isSelected ? 'k-planet-selected' : isLagna ? 'k-planet-lagna' : 'k-planet-text';
+      const pillW = showDegrees && chartKey === 'd1' ? 52 : 38;
+
+      planetSvg += `
+        <g class="k-planet-node ${isSelected ? 'is-selected' : ''}" data-planet="${item.name}" tabindex="0" role="button" aria-label="${escapeXml(item.title)}">
+          <title>${escapeXml(item.title)}</title>
+          ${isSelected ? `<rect x="${x - pillW / 2}" y="${y - 11}" width="${pillW}" height="22" rx="4" class="k-highlight-pill" />` : ''}
+          <text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" class="${fillClass} ${lang === 'hi' ? 'k-devanagari' : ''}" font-size="${fontSize}">${escapeXml(item.text)}</text>
+        </g>`;
+    });
+
+    houseNodes += `
+      <g class="k-house-group ${hasHighlight ? 'is-active-house' : ''}" data-house="${h}" data-sign="${signNum}">
+        <text x="${pos.sx}" y="${pos.sy}" text-anchor="middle" dominant-baseline="central" class="k-sign-num" aria-label="House ${h}, ${escapeXml(lang === 'hi' ? signInfo.hi : signInfo.full)}">
+          <title>House ${h} · ${escapeXml(signInfo.hi)} (${escapeXml(signInfo.full)})</title>${signNum}
+        </text>
+        ${planetSvg}
+      </g>`;
+  }
+
+  return `
+    <svg viewBox="0 0 420 420" class="kundali-svg" role="img" aria-label="${escapeXml(title)} ${escapeXml(subtitle)} North Indian Vedic Kundali">
+      <rect x="6" y="6" width="408" height="408" rx="4" class="k-outer-rim" />
+      <rect x="12" y="12" width="396" height="396" class="k-bg" />
+      <rect x="12" y="12" width="396" height="396" class="k-frame" />
+      <polygon points="210,12 309,111 210,210 111,111" class="k-lagna-tint" />
+      <polygon points="210,12 408,210 210,408 12,210" class="k-inner-diamond" />
+      <line x1="12" y1="12" x2="408" y2="408" class="k-line" />
+      <line x1="408" y1="12" x2="12" y2="408" class="k-line" />
+      <path d="M201,21 L210,12 L219,21" class="k-lagna-apex" />
+      ${houseNodes}
+    </svg>`;
+}
