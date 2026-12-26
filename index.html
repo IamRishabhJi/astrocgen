@@ -181,9 +181,16 @@
           <span class="vt-tag" id="vtUserTag">You:</span>
           <span id="vtUserText"></span>
         </div>
-        <div class="vt-line vt-agent" id="vtAgentLine" hidden>
-          <span class="vt-tag" id="vtAgentTag">Astrocgen:</span>
-          <span id="vtAgentText"></span>
+        <div class="vt-agent-block" id="vtAgentLine" hidden>
+          <div class="vt-agent-head">
+            <span class="vt-tag" id="vtAgentTag">Acharya Astrocgen:</span>
+            <div class="vt-actions">
+              <button type="button" class="vt-action-btn" id="vtListenFullBtn">Listen Full</button>
+              <button type="button" class="vt-action-btn" id="vtCopyBtn">Copy</button>
+              <button type="button" class="vt-action-btn" id="vtClearBtn">Clear</button>
+            </div>
+          </div>
+          <div class="vt-agent-body" id="vtAgentText"></div>
         </div>
       </div>
 

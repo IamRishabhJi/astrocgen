@@ -142,14 +142,14 @@ const I18N = {
     voiceAsk: 'Ask by Voice',
     voiceStop: 'Stop',
     voiceYou: 'You:',
-    voiceAgent: 'Astrocgen:',
+    voiceAgent: 'Acharya Astrocgen:',
     quickQ: [
-      'Where is my Jupiter?',
-      'Tell me about my Lagna',
-      'What is my Moon sign?',
-      '7th house',
-      'Where is Saturn?',
-      'Current Dasha',
+      'Give me a detailed life & personality reading',
+      'Detailed career & D10 analysis with timing',
+      'Marriage, partner & D9 Navamsa analysis',
+      'Check Mangal Dosha & suggest gentle remedies',
+      'Explain my current Dasha & next 2 years',
+      'Wealth, yogas & strongest planets in my chart',
     ],
   },
   hi: {
@@ -247,14 +247,14 @@ const I18N = {
     voiceAsk: 'बोलकर पूछें',
     voiceStop: 'रोकें',
     voiceYou: 'आपने पूछा:',
-    voiceAgent: 'Astrocgen:',
+    voiceAgent: 'आचार्य Astrocgen:',
     quickQ: [
-      'मेरा गुरु कहाँ है?',
-      'मेरे लग्न के बारे में बताओ',
-      'मेरी राशि व नक्षत्र क्या है?',
-      'सातवां भाव',
-      'शनि कहाँ है?',
-      'वर्तमान दशा क्या है?',
+      'मेरी कुण्डली व व्यक्तित्व का विस्तृत विश्लेषण करें',
+      'करियर और दशमांश (D10) का पूरा विश्लेषण व समय',
+      'विवाह, जीवनसाथी और नवमांश (D9) विश्लेषण',
+      'मंगल दोष की जाँच और सरल वैदिक उपाय बताएं',
+      'वर्तमान दशा और आने वाले 2 वर्ष कैसे रहेंगे?',
+      'धन योग और कुण्डली के सबसे बली ग्रह कौन हैं?',
     ],
   },
 };
@@ -385,8 +385,15 @@ function applyLanguage(lang) {
   if (vat) vat.textContent = t('voiceAgent');
   if (typeof voiceAgent !== 'undefined') {
     voiceAgent.stop();
+    voiceAgent.resetHistory();
     voiceAgent.setLanguage(state.lang);
   }
+  const lf = document.getElementById('vtListenFullBtn');
+  if (lf) lf.textContent = state.lang === 'hi' ? 'पूरा सुनें' : 'Listen Full';
+  const cp = document.getElementById('vtCopyBtn');
+  if (cp) cp.textContent = state.lang === 'hi' ? 'कॉपी' : 'Copy';
+  const cl = document.getElementById('vtClearBtn');
+  if (cl) cl.textContent = state.lang === 'hi' ? 'साफ़ करें' : 'Clear';
   const vtBox = document.getElementById('voiceTranscript');
   const vtU = document.getElementById('vtUserLine');
   const vtA = document.getElementById('vtAgentLine');
@@ -492,6 +499,21 @@ function updateAiBadge() {
   }
 }
 
+function formatConsultationHtml(rawText) {
+  const clean = String(rawText || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').trim();
+  if (!clean) return '';
+  const blocks = clean.split(/\n{2,}|\n(?=[A-Z\u0900-\u097F][^\n]{2,55}:)/).map((b) => b.trim()).filter(Boolean);
+  return blocks.map((block) => {
+    const headingMatch = block.match(/^([^\n:]{3,65}):\s*([\s\S]*)$/);
+    if (headingMatch && !headingMatch[1].includes('.')) {
+      const heading = escapeHtml(headingMatch[1].trim());
+      const rest = escapeHtml(headingMatch[2].trim()).replace(/\n/g, '<br>');
+      return `<div class="vt-section"><div class="vt-section-title">${heading}</div>${rest ? `<p class="vt-para">${rest}</p>` : ''}</div>`;
+    }
+    return `<p class="vt-para">${escapeHtml(block).replace(/\n/g, '<br>')}</p>`;
+  }).join('');
+}
+
 const voiceAgent = new VoiceKundaliAgent({
   onStateChange: ({ status, source, message }) => {
     const bar = document.getElementById('voiceAgentBar');
@@ -530,7 +552,7 @@ const voiceAgent = new VoiceKundaliAgent({
       uLine.hidden = !user;
     }
     if (agent !== undefined) {
-      aText.textContent = agent;
+      aText.innerHTML = formatConsultationHtml(agent);
       aLine.hidden = !agent;
     }
     box.hidden = uLine.hidden && aLine.hidden;
@@ -720,6 +742,7 @@ function updateSummaryStrip(chart) {
 // ==================== Calculation ====================
 async function runCalculation(profile) {
   voiceAgent.stop();
+  voiceAgent.resetHistory();
   const errEl = document.getElementById('formError');
   errEl.hidden = true;
   const btn = document.getElementById('calculateBtn');
@@ -1597,6 +1620,34 @@ function init() {
     if (aiTestStatus) aiTestStatus.hidden = true;
     updateAiBadge();
     showToast('Removed saved API key from browser');
+  });
+
+  // Detailed consultation card controls (Listen Full / Copy / Clear)
+  document.getElementById('vtListenFullBtn')?.addEventListener('click', () => {
+    voiceAgent.speakFullLastAnswer();
+  });
+
+  document.getElementById('vtCopyBtn')?.addEventListener('click', async () => {
+    const txt = voiceAgent.lastFullAnswer || document.getElementById('vtAgentText')?.innerText || '';
+    if (!txt) return;
+    try {
+      await navigator.clipboard.writeText(txt);
+      showToast(state.lang === 'hi' ? 'परामर्श कॉपी हो गया' : 'Consultation copied');
+    } catch {
+      showToast(state.lang === 'hi' ? 'कॉपी नहीं हो सका' : 'Could not copy text');
+    }
+  });
+
+  document.getElementById('vtClearBtn')?.addEventListener('click', () => {
+    voiceAgent.stop();
+    voiceAgent.resetHistory();
+    const box = document.getElementById('voiceTranscript');
+    const uLine = document.getElementById('vtUserLine');
+    const aLine = document.getElementById('vtAgentLine');
+    if (uLine) uLine.hidden = true;
+    if (aLine) aLine.hidden = true;
+    if (box) box.hidden = true;
+    showToast(state.lang === 'hi' ? 'चैट साफ़ हो गई' : 'Consultation cleared');
   });
 
   updateAiBadge();
