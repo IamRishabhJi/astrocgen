@@ -380,6 +380,12 @@ function applyLanguage(lang) {
     voiceAgent.stop();
     voiceAgent.setLanguage(state.lang);
   }
+  const vtBox = document.getElementById('voiceTranscript');
+  const vtU = document.getElementById('vtUserLine');
+  const vtA = document.getElementById('vtAgentLine');
+  if (vtU) vtU.hidden = true;
+  if (vtA) vtA.hidden = true;
+  if (vtBox) vtBox.hidden = true;
   const vst = document.getElementById('voiceStatus');
   if (vst) vst.textContent = t('voiceReady');
   renderVoiceQuickChips();
