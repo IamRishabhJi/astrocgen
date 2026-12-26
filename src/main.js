@@ -32,7 +32,14 @@ import {
 } from './data/cities.js';
 import { renderNorthIndianChart } from './components/chartSvg.js';
 import { getGrahaSvg } from './components/grahaIcons.js';
-import { VoiceKundaliAgent } from './engine/astroVoiceAgent.js';
+import {
+  VoiceKundaliAgent,
+  GEMINI_MODELS,
+  getAIConfig,
+  saveAIConfig,
+  clearAIConfig,
+  testGeminiKey,
+} from './engine/astroVoiceAgent.js';
 
 const STORAGE_KEY_PROFILES = 'astrocgen_saved_kundalis_v1';
 const STORAGE_KEY_THEME = 'astrocgen_theme_v1';
@@ -387,7 +394,15 @@ function applyLanguage(lang) {
   if (vtA) vtA.hidden = true;
   if (vtBox) vtBox.hidden = true;
   const vst = document.getElementById('voiceStatus');
-  if (vst) vst.textContent = t('voiceReady');
+  if (vst) vst.textContent = getVoiceReadyLabel();
+  const vti = document.getElementById('voiceTextInput');
+  if (vti) {
+    vti.placeholder = state.lang === 'hi'
+      ? 'कुण्डली से कोई भी प्रश्न लिखें (जैसे मंगल दोष, करियर, विवाह)…'
+      : 'Type any Kundali question (e.g. Mangal dosha? Career? Shaadi?)…';
+  }
+  const vsb = document.getElementById('voiceSendBtn');
+  if (vsb) vsb.textContent = state.lang === 'hi' ? 'पूछें' : 'Ask';
   renderVoiceQuickChips();
 
   updatePlaceHint();
@@ -455,8 +470,30 @@ function applyVoiceHighlight({ house = null, planet = null, chartKey = 'd1' } = 
   });
 }
 
+function getVoiceReadyLabel() {
+  const cfg = getAIConfig();
+  if (cfg.apiKey) {
+    return state.lang === 'hi'
+      ? `AI सक्रिय · ${cfg.model}`
+      : `AI Ready · ${cfg.model}`;
+  }
+  return t('voiceReady');
+}
+
+function updateAiBadge() {
+  const cfg = getAIConfig();
+  const hasKey = Boolean(cfg.apiKey);
+  document.getElementById('aiActiveDot')?.classList.toggle('is-on', hasKey);
+  const btn = document.getElementById('aiSettingsBtn');
+  btn?.classList.toggle('is-configured', hasKey);
+  const statusEl = document.getElementById('voiceStatus');
+  if (statusEl && !voiceAgent.speaking && !voiceAgent.listening) {
+    statusEl.textContent = getVoiceReadyLabel();
+  }
+}
+
 const voiceAgent = new VoiceKundaliAgent({
-  onStateChange: ({ status, message }) => {
+  onStateChange: ({ status, source, message }) => {
     const bar = document.getElementById('voiceAgentBar');
     const statusEl = document.getElementById('voiceStatus');
     const stopBtn = document.getElementById('voiceStopBtn');
@@ -465,16 +502,20 @@ const voiceAgent = new VoiceKundaliAgent({
 
     bar?.classList.toggle('is-speaking', status === 'speaking');
     bar?.classList.toggle('is-listening', status === 'listening');
+    bar?.classList.toggle('is-thinking', status === 'thinking');
     askBtn?.classList.toggle('is-listening', status === 'listening');
     readBtn?.classList.toggle('is-active-read', status === 'speaking');
 
     if (stopBtn) stopBtn.disabled = status === 'idle';
     if (!statusEl) return;
 
-    if (status === 'speaking') statusEl.textContent = t('voiceSpeaking');
-    else if (status === 'listening') statusEl.textContent = t('voiceListening');
-    else if (status === 'unsupported' || status === 'error') statusEl.textContent = message || t('voiceReady');
-    else statusEl.textContent = t('voiceReady');
+    if (status === 'thinking') statusEl.textContent = state.lang === 'hi' ? 'AI उत्तर तैयार कर रहा है…' : 'Thinking with AI…';
+    else if (status === 'speaking') {
+      const base = t('voiceSpeaking');
+      statusEl.textContent = source === 'gemini' ? `${base} (AI)` : base;
+    } else if (status === 'listening') statusEl.textContent = t('voiceListening');
+    else if (status === 'unsupported' || status === 'error') statusEl.textContent = message || getVoiceReadyLabel();
+    else statusEl.textContent = getVoiceReadyLabel();
   },
   onTranscript: ({ user, agent }) => {
     const box = document.getElementById('voiceTranscript');
@@ -1481,6 +1522,84 @@ function init() {
   document.getElementById('voiceLangEn')?.addEventListener('click', () => applyLanguage('en'));
   document.getElementById('voiceLangHi')?.addEventListener('click', () => applyLanguage('hi'));
 
+  // Text question form (works with local engine or BYOK Gemini AI)
+  document.getElementById('voiceTextForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('voiceTextInput');
+    const q = input?.value.trim();
+    if (!q || !state.chart) return;
+    ensureChartsTabVisible();
+    voiceAgent.askText(q, state.chart);
+    input.value = '';
+  });
+
+  // Private BYOK AI Settings Modal (stored strictly in localStorage)
+  const aiModal = document.getElementById('aiModal');
+  const aiKeyInput = document.getElementById('aiKeyInput');
+  const aiModelSelect = document.getElementById('aiModelSelect');
+  const aiTestStatus = document.getElementById('aiTestStatus');
+
+  if (aiModelSelect) {
+    aiModelSelect.innerHTML = GEMINI_MODELS.map(
+      (m) => `<option value="${m.id}">${escapeHtml(m.label)}</option>`
+    ).join('');
+  }
+
+  function setAiTestMsg(msg, ok = true) {
+    if (!aiTestStatus) return;
+    aiTestStatus.hidden = false;
+    aiTestStatus.textContent = msg;
+    aiTestStatus.className = `ai-test-status ${ok ? 'is-ok' : 'is-err'}`;
+  }
+
+  document.getElementById('aiSettingsBtn')?.addEventListener('click', () => {
+    const cfg = getAIConfig();
+    if (aiKeyInput) aiKeyInput.value = cfg.apiKey;
+    if (aiModelSelect) aiModelSelect.value = cfg.model;
+    if (aiTestStatus) aiTestStatus.hidden = true;
+    aiModal.hidden = false;
+  });
+
+  document.getElementById('closeAiModal')?.addEventListener('click', () => {
+    aiModal.hidden = true;
+  });
+  aiModal?.addEventListener('click', (e) => {
+    if (e.target.id === 'aiModal') aiModal.hidden = true;
+  });
+
+  document.getElementById('aiTestBtn')?.addEventListener('click', async () => {
+    const key = aiKeyInput?.value.trim();
+    if (!key) {
+      setAiTestMsg('Please paste a Gemini API key first.', false);
+      return;
+    }
+    setAiTestMsg('Testing connection…', true);
+    try {
+      await testGeminiKey(key);
+      setAiTestMsg('Connected! Your key works with the Gemini API.', true);
+    } catch (err) {
+      setAiTestMsg(`Auth failed: ${err.message}`, false);
+    }
+  });
+
+  document.getElementById('aiSaveBtn')?.addEventListener('click', () => {
+    const key = aiKeyInput?.value.trim() || '';
+    const model = aiModelSelect?.value;
+    saveAIConfig({ apiKey: key, model });
+    updateAiBadge();
+    aiModal.hidden = true;
+    showToast(key ? `AI enabled (${model})` : 'Using local chart engine');
+  });
+
+  document.getElementById('aiClearBtn')?.addEventListener('click', () => {
+    clearAIConfig();
+    if (aiKeyInput) aiKeyInput.value = '';
+    if (aiTestStatus) aiTestStatus.hidden = true;
+    updateAiBadge();
+    showToast('Removed saved API key from browser');
+  });
+
+  updateAiBadge();
   runCalculation(DEFAULT_PROFILE);
 }
 

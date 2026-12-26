@@ -163,8 +163,18 @@
             </svg>
             <span id="voiceStopLabel">Stop</span>
           </button>
+
+          <button type="button" class="btn btn-sm voice-btn voice-ai-btn" id="aiSettingsBtn" title="Configure private Gemini AI key (stored only in this browser)">
+            <span class="ai-dot" id="aiActiveDot" aria-hidden="true"></span>
+            <span id="aiBtnLabel">AI Key</span>
+          </button>
         </div>
       </div>
+
+      <form class="voice-ask-form" id="voiceTextForm" autocomplete="off">
+        <input id="voiceTextInput" type="text" placeholder="Type any Kundali question (e.g. Mangal dosha? Career? Shaadi?)…" />
+        <button type="submit" class="btn btn-sm btn-primary" id="voiceSendBtn">Ask</button>
+      </form>
 
       <div class="voice-transcript" id="voiceTranscript" hidden>
         <div class="vt-line vt-user" id="vtUserLine" hidden>
@@ -223,6 +233,35 @@
       </div>
       <p class="modal-note" id="savedModalNote">Saved privately on this device. Nothing is sent to any server.</p>
       <div class="saved-list" id="savedList"></div>
+    </div>
+  </div>
+
+  <!-- Private AI Settings Modal (BYOK stored strictly in localStorage) -->
+  <div class="modal-backdrop" id="aiModal" hidden role="dialog" aria-modal="true" aria-labelledby="aiModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title" id="aiModalTitle">AI Assistant Settings (Private)</h2>
+        <button class="btn btn-sm btn-ghost" id="closeAiModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <p class="modal-note" id="aiModalNote">
+        Your Gemini API key is saved <strong>only in this browser</strong> (localStorage) — never committed to GitHub or sent anywhere except Google's Gemini API directly. Supports <code>AQ.</code> and <code>AIza</code> keys via <code>x-goog-api-key</code>.
+      </p>
+      <div class="ai-form-fields">
+        <div class="field">
+          <label for="aiKeyInput">Gemini API Key</label>
+          <input id="aiKeyInput" type="password" placeholder="Paste your Gemini API key…" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="aiModelSelect">Model</label>
+          <select id="aiModelSelect"></select>
+        </div>
+        <div class="ai-test-status" id="aiTestStatus" hidden></div>
+        <div class="ai-modal-actions">
+          <button type="button" class="btn btn-sm" id="aiTestBtn">Test Key</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="aiClearBtn">Remove Key</button>
+          <button type="button" class="btn btn-sm btn-primary" id="aiSaveBtn">Save Key</button>
+        </div>
+      </div>
     </div>
   </div>
 

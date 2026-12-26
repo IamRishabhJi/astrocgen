@@ -1836,3 +1836,115 @@ table.data-table tbody tr.is-clickable { cursor: pointer; }
     display: none !important;
   }
 }
+
+/* ==================== Text Q&A Input & Private AI Modal ==================== */
+.voice-bar.is-thinking {
+  border-color: color-mix(in srgb, var(--info) 55%, transparent);
+  box-shadow: 0 0 0 3px var(--info-soft);
+}
+
+.ai-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.ai-dot.is-on {
+  background: var(--ok);
+}
+
+.voice-ai-btn.is-configured {
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.voice-ask-form {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.72rem;
+}
+
+.voice-ask-form input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 0.8rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 0.88rem;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.voice-ask-form input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.voice-ask-form button {
+  height: 38px;
+  padding: 0 1.05rem;
+}
+
+.ai-form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.ai-form-fields select {
+  width: 100%;
+  height: 42px;
+  padding: 0 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 0.88rem;
+}
+
+.ai-test-status {
+  padding: 0.55rem 0.78rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  border: 1px solid transparent;
+}
+
+.ai-test-status[hidden] { display: none; }
+
+.ai-test-status.is-ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 30%, transparent);
+}
+
+.ai-test-status.is-err {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.ai-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-top: 0.25rem;
+}
+
+#aiModalNote code {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  background: var(--bg-subtle);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+@media (max-width: 680px) {
+  .voice-ai-btn {
+    grid-column: 1 / -1;
+  }
+}
