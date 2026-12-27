@@ -1516,6 +1516,7 @@ function init() {
   fillForm(DEFAULT_PROFILE);
   applyLanguage(savedLang, false);
   applyVoiceLanguage(savedVoiceLang);
+  if (getAIConfig().apiKey) voiceAgent.warmUpThinkingCue();
   initCityAutocomplete();
   loadCityDatabase();
 
