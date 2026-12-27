@@ -1809,6 +1809,7 @@ table.data-table tbody tr.is-clickable { cursor: pointer; }
     font-size: 0.78rem;
   }
   .voice-lang-toggle {
+    grid-column: 1 / -1;
     justify-content: center;
   }
   .voice-lang-toggle button {
@@ -1945,7 +1946,7 @@ table.data-table tbody tr.is-clickable { cursor: pointer; }
 
 @media (max-width: 680px) {
   .voice-ai-btn {
-    grid-column: 1 / -1;
+    grid-column: auto;
   }
 }
 

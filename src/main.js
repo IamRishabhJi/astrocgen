@@ -146,12 +146,12 @@ const I18N = {
     voiceYou: 'You:',
     voiceAgent: 'Acharya Astrocgen:',
     quickQ: [
-      'Give me a detailed life & personality reading',
-      'Detailed career & D10 analysis with timing',
-      'Marriage, partner & D9 Navamsa analysis',
-      'Check Mangal Dosha & suggest gentle remedies',
-      'Explain my current Dasha & next 2 years',
-      'Wealth, yogas & strongest planets in my chart',
+      'Tell me about my personality in simple words',
+      'How is my career & job growth?',
+      'Marriage & life partner reading (D9)',
+      'Do I have Mangal Dosha? Simple remedies',
+      'How is my current time & next 2 years?',
+      'Money, luck & strongest planets in my chart',
     ],
   },
   hi: {
@@ -251,18 +251,30 @@ const I18N = {
     voiceYou: 'आपने पूछा:',
     voiceAgent: 'आचार्य Astrocgen:',
     quickQ: [
-      'मेरी कुण्डली व व्यक्तित्व का विस्तृत विश्लेषण करें',
-      'करियर और दशमांश (D10) का पूरा विश्लेषण व समय',
-      'विवाह, जीवनसाथी और नवमांश (D9) विश्लेषण',
-      'मंगल दोष की जाँच और सरल वैदिक उपाय बताएं',
-      'वर्तमान दशा और आने वाले 2 वर्ष कैसे रहेंगे?',
-      'धन योग और कुण्डली के सबसे बली ग्रह कौन हैं?',
+      'मेरा स्वभाव और लाइफ कैसी है? आसान शब्दों में बताएं',
+      'करियर और नौकरी कैसी रहेगी?',
+      'शादी और जीवनसाथी के बारे में बताएं',
+      'क्या मंगल दोष है? आसान उपाय बताएं',
+      'अभी का समय और आने वाले 2 साल कैसे रहेंगे?',
+      'पैसा, किस्मत और सबसे मजबूत ग्रह कौन से हैं?',
     ],
   },
 };
 
+const HINGLISH_QUICK_Q = [
+  'Mera nature aur life kaisi hai? Simple words mein batao',
+  'Mera career aur job growth kaisi rahegi?',
+  'Shaadi aur life partner ke baare mein batao (D9)',
+  'Kya Mangal Dosha hai? Easy upay batao',
+  'Abhi ka time aur next 2 years kaise rahenge?',
+  'Money, luck aur strongest planets kaun se hain?',
+];
+
+const STORAGE_KEY_VOICE_LANG = 'astrocgen_voice_lang_v1';
+
 const state = {
   lang: 'en',
+  voiceLang: 'en',
   profile: { ...DEFAULT_PROFILE },
   selectedCity: {
     name: DEFAULT_PROFILE.city,
@@ -335,7 +347,54 @@ function showToast(msg) {
 }
 
 // ==================== Language ====================
-function applyLanguage(lang) {
+function applyVoiceLanguage(vLang, { resetCard = true } = {}) {
+  const mode = vLang === 'hi' ? 'hi' : vLang === 'hinglish' ? 'hinglish' : 'en';
+  state.voiceLang = mode;
+  localStorage.setItem(STORAGE_KEY_VOICE_LANG, mode);
+
+  document.getElementById('voiceLangEn')?.classList.toggle('is-active', mode === 'en');
+  document.getElementById('voiceLangHinglish')?.classList.toggle('is-active', mode === 'hinglish');
+  document.getElementById('voiceLangHi')?.classList.toggle('is-active', mode === 'hi');
+
+  if (typeof voiceAgent !== 'undefined') {
+    if (resetCard) {
+      voiceAgent.stop();
+      voiceAgent.resetHistory();
+    }
+    voiceAgent.setLanguage(mode);
+  }
+
+  const vti = document.getElementById('voiceTextInput');
+  if (vti) {
+    vti.placeholder = mode === 'hi'
+      ? 'कोई भी सवाल लिखें (जैसे शादी, करियर, मंगल दोष)…'
+      : mode === 'hinglish'
+        ? 'Apna koi bhi question likhein (e.g. shaadi, career, Mangal dosha)…'
+        : 'Type any Kundali question (e.g. career, marriage, Mangal dosha)…';
+  }
+  const vsb = document.getElementById('voiceSendBtn');
+  if (vsb) vsb.textContent = mode === 'hi' ? 'पूछें' : mode === 'hinglish' ? 'Poochein' : 'Ask';
+  const lf = document.getElementById('vtListenFullBtn');
+  if (lf) lf.textContent = mode === 'hi' ? 'पूरा सुनें' : mode === 'hinglish' ? 'Poora Suno' : 'Listen Full';
+  const cp = document.getElementById('vtCopyBtn');
+  if (cp) cp.textContent = mode === 'hi' ? 'कॉपी' : 'Copy';
+  const cl = document.getElementById('vtClearBtn');
+  if (cl) cl.textContent = mode === 'hi' ? 'साफ़ करें' : 'Clear';
+
+  if (resetCard) {
+    const vtBox = document.getElementById('voiceTranscript');
+    const vtU = document.getElementById('vtUserLine');
+    const vtA = document.getElementById('vtAgentLine');
+    if (vtU) vtU.hidden = true;
+    if (vtA) vtA.hidden = true;
+    if (vtBox) vtBox.hidden = true;
+  }
+  const vst = document.getElementById('voiceStatus');
+  if (vst) vst.textContent = getVoiceReadyLabel();
+  renderVoiceQuickChips();
+}
+
+function applyLanguage(lang, syncVoice = true) {
   state.lang = lang === 'hi' ? 'hi' : 'en';
   document.documentElement.lang = state.lang;
   document.documentElement.setAttribute('data-lang', state.lang);
@@ -370,9 +429,6 @@ function applyLanguage(lang) {
   document.getElementById('tab-divisional').textContent = t('tabDivisional');
   document.getElementById('toggleDegrees').textContent = state.showDegrees ? t('hideDeg') : t('showDeg');
 
-  // Sync Voice Kundali Reader UI & language
-  document.getElementById('voiceLangEn')?.classList.toggle('is-active', state.lang === 'en');
-  document.getElementById('voiceLangHi')?.classList.toggle('is-active', state.lang === 'hi');
   const vh = document.getElementById('voiceHeading');
   if (vh) vh.textContent = t('voiceHeading');
   const vr = document.getElementById('voiceReadLabel');
@@ -385,34 +441,9 @@ function applyLanguage(lang) {
   if (vut) vut.textContent = t('voiceYou');
   const vat = document.getElementById('vtAgentTag');
   if (vat) vat.textContent = t('voiceAgent');
-  if (typeof voiceAgent !== 'undefined') {
-    voiceAgent.stop();
-    voiceAgent.resetHistory();
-    voiceAgent.setLanguage(state.lang);
-  }
-  const lf = document.getElementById('vtListenFullBtn');
-  if (lf) lf.textContent = state.lang === 'hi' ? 'पूरा सुनें' : 'Listen Full';
-  const cp = document.getElementById('vtCopyBtn');
-  if (cp) cp.textContent = state.lang === 'hi' ? 'कॉपी' : 'Copy';
-  const cl = document.getElementById('vtClearBtn');
-  if (cl) cl.textContent = state.lang === 'hi' ? 'साफ़ करें' : 'Clear';
-  const vtBox = document.getElementById('voiceTranscript');
-  const vtU = document.getElementById('vtUserLine');
-  const vtA = document.getElementById('vtAgentLine');
-  if (vtU) vtU.hidden = true;
-  if (vtA) vtA.hidden = true;
-  if (vtBox) vtBox.hidden = true;
-  const vst = document.getElementById('voiceStatus');
-  if (vst) vst.textContent = getVoiceReadyLabel();
-  const vti = document.getElementById('voiceTextInput');
-  if (vti) {
-    vti.placeholder = state.lang === 'hi'
-      ? 'कुण्डली से कोई भी प्रश्न लिखें (जैसे मंगल दोष, करियर, विवाह)…'
-      : 'Type any Kundali question (e.g. Mangal dosha? Career? Shaadi?)…';
-  }
-  const vsb = document.getElementById('voiceSendBtn');
-  if (vsb) vsb.textContent = state.lang === 'hi' ? 'पूछें' : 'Ask';
-  renderVoiceQuickChips();
+
+  if (syncVoice) applyVoiceLanguage(state.lang);
+  else applyVoiceLanguage(state.voiceLang, { resetCard: false });
 
   updatePlaceHint();
   if (state.chart) {
@@ -426,7 +457,9 @@ function applyLanguage(lang) {
 function renderVoiceQuickChips() {
   const row = document.getElementById('voiceQuickRow');
   if (!row) return;
-  const questions = t('quickQ');
+  const questions = state.voiceLang === 'hinglish'
+    ? HINGLISH_QUICK_Q
+    : (state.voiceLang === 'hi' ? I18N.hi.quickQ : I18N.en.quickQ);
   row.innerHTML = questions.map((q) =>
     `<button type="button" class="voice-chip" data-quick-q="${escapeHtml(q)}">${escapeHtml(q)}</button>`
   ).join('');
@@ -481,12 +514,13 @@ function applyVoiceHighlight({ house = null, planet = null, chartKey = 'd1' } = 
 
 function getVoiceReadyLabel() {
   const cfg = getAIConfig();
+  const modeTag = state.voiceLang === 'hinglish' ? ' · Hinglish' : '';
   if (cfg.apiKey) {
     return state.lang === 'hi'
-      ? `AI सक्रिय · ${cfg.model}`
-      : `AI Ready · ${cfg.model}`;
+      ? `AI सक्रिय${modeTag} · ${cfg.model}`
+      : `AI Ready${modeTag} · ${cfg.model}`;
   }
-  return t('voiceReady');
+  return state.voiceLang === 'hinglish' ? 'Ready · Hinglish Mode' : t('voiceReady');
 }
 
 function updateAiBadge() {
@@ -1478,8 +1512,10 @@ function openSavedModal() {
 function init() {
   initTheme();
   const savedLang = localStorage.getItem(STORAGE_KEY_LANG) || 'en';
+  const savedVoiceLang = localStorage.getItem(STORAGE_KEY_VOICE_LANG) || savedLang;
   fillForm(DEFAULT_PROFILE);
-  applyLanguage(savedLang);
+  applyLanguage(savedLang, false);
+  applyVoiceLanguage(savedVoiceLang);
   initCityAutocomplete();
   loadCityDatabase();
 
@@ -1577,6 +1613,7 @@ function init() {
   document.getElementById('voiceAskBtn')?.addEventListener('click', () => {
     if (!state.chart) return;
     ensureChartsTabVisible();
+    voiceAgent.warmUpThinkingCue();
     voiceAgent.startListening(state.chart);
   });
 
@@ -1584,8 +1621,22 @@ function init() {
     voiceAgent.stop();
   });
 
-  document.getElementById('voiceLangEn')?.addEventListener('click', () => applyLanguage('en'));
-  document.getElementById('voiceLangHi')?.addEventListener('click', () => applyLanguage('hi'));
+  document.getElementById('voiceLangEn')?.addEventListener('click', () => {
+    applyVoiceLanguage('en');
+    voiceAgent.warmUpThinkingCue();
+  });
+  document.getElementById('voiceLangHinglish')?.addEventListener('click', () => {
+    applyVoiceLanguage('hinglish');
+    voiceAgent.warmUpThinkingCue();
+  });
+  document.getElementById('voiceLangHi')?.addEventListener('click', () => {
+    applyVoiceLanguage('hi');
+    voiceAgent.warmUpThinkingCue();
+  });
+
+  document.getElementById('voiceTextInput')?.addEventListener('focus', () => {
+    voiceAgent.warmUpThinkingCue();
+  });
 
   // Text question form (works with local engine or BYOK Gemini AI)
   document.getElementById('voiceTextForm')?.addEventListener('submit', (e) => {
@@ -1661,6 +1712,7 @@ function init() {
     saveAIConfig({ apiKey: key, model, ttsVoice });
     updateAiBadge();
     aiModal.hidden = true;
+    if (key) voiceAgent.warmUpThinkingCue();
     showToast(key ? `AI enabled (${model} · ${ttsVoice})` : 'Using local chart engine');
   });
 
