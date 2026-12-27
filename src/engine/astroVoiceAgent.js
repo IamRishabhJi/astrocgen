@@ -13,6 +13,12 @@ import { findActiveDasha, computeSubPeriods, formatShortDate } from './astroEngi
 export const AI_STORAGE_KEY = 'astrocgen_ai_cfg_v1';
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const DEFAULT_TTS_VOICE = 'Charon';
+export const DEFAULT_AUDIO_QUALITY = 'low';
+
+export const AUDIO_QUALITIES = [
+  { id: 'low', label: 'Low Data · 8 kHz (6× smaller · Best for slow internet)' },
+  { id: 'hd', label: 'HD Studio · 24 kHz (Best on Wi-Fi / fast 5G)' },
+];
 
 export const GEMINI_MODELS = [
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Fastest · Recommended)' },
@@ -27,7 +33,7 @@ export const TTS_VOICES = [
   { id: 'Orus', label: 'Pandit — Orus (Steady & Clear Male)' },
   { id: 'Kore', label: 'Acharya — Kore (Warm & Dignified Female)' },
   { id: 'Sulafat', label: 'Vani — Sulafat (Gentle & Soothing Female)' },
-  { id: 'browser', label: 'Browser Built-in Voice (Instant · No TTS quota)' },
+  { id: 'browser', label: 'Browser Built-in Voice (Instant · Zero data)' },
 ];
 
 // Prioritize GA low-latency Gemini 3.8 Flash-Lite TTS, with automatic fallback to legacy previews.
@@ -39,6 +45,7 @@ const TTS_MODELS = [
 ];
 
 let cachedWorkingTtsModel = null;
+let supportsMulawFormat = true;
 const isV38TtsModel = (model) => model.startsWith('gemini-3.8-');
 
 export function normalizeVoiceLang(lang) {
@@ -66,7 +73,7 @@ const THINKING_CUES = {
   ],
 };
 
-// In-memory cache of real human Gemini TTS thinking cue PCM (key = `${lang}:${voice}:${cue}`)
+// In-memory cache of real human Gemini TTS thinking cue PCM (key = `${lang}:${voice}:${quality}:${cue}`)
 const cuePcmCache = new Map();
 
 let thinkingCueIdx = 0;
@@ -81,23 +88,25 @@ function nextThinkingCue(lang) {
 export function getAIConfig() {
   try {
     const raw = localStorage.getItem(AI_STORAGE_KEY);
-    if (!raw) return { apiKey: '', model: DEFAULT_GEMINI_MODEL, ttsVoice: DEFAULT_TTS_VOICE };
+    if (!raw) return { apiKey: '', model: DEFAULT_GEMINI_MODEL, ttsVoice: DEFAULT_TTS_VOICE, audioQuality: DEFAULT_AUDIO_QUALITY };
     const parsed = JSON.parse(raw);
     return {
       apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '',
       model: GEMINI_MODELS.some((m) => m.id === parsed.model) ? parsed.model : DEFAULT_GEMINI_MODEL,
       ttsVoice: TTS_VOICES.some((v) => v.id === parsed.ttsVoice) ? parsed.ttsVoice : DEFAULT_TTS_VOICE,
+      audioQuality: AUDIO_QUALITIES.some((q) => q.id === parsed.audioQuality) ? parsed.audioQuality : DEFAULT_AUDIO_QUALITY,
     };
   } catch {
-    return { apiKey: '', model: DEFAULT_GEMINI_MODEL, ttsVoice: DEFAULT_TTS_VOICE };
+    return { apiKey: '', model: DEFAULT_GEMINI_MODEL, ttsVoice: DEFAULT_TTS_VOICE, audioQuality: DEFAULT_AUDIO_QUALITY };
   }
 }
 
-export function saveAIConfig({ apiKey, model, ttsVoice }) {
+export function saveAIConfig({ apiKey, model, ttsVoice, audioQuality }) {
   const cleanKey = (apiKey || '').trim();
   const cleanModel = GEMINI_MODELS.some((m) => m.id === model) ? model : DEFAULT_GEMINI_MODEL;
   const cleanVoice = TTS_VOICES.some((v) => v.id === ttsVoice) ? ttsVoice : DEFAULT_TTS_VOICE;
-  const cfg = { apiKey: cleanKey, model: cleanModel, ttsVoice: cleanVoice };
+  const cleanQuality = AUDIO_QUALITIES.some((q) => q.id === audioQuality) ? audioQuality : DEFAULT_AUDIO_QUALITY;
+  const cfg = { apiKey: cleanKey, model: cleanModel, ttsVoice: cleanVoice, audioQuality: cleanQuality };
   localStorage.setItem(AI_STORAGE_KEY, JSON.stringify(cfg));
   return cfg;
 }
@@ -105,6 +114,7 @@ export function saveAIConfig({ apiKey, model, ttsVoice }) {
 export function clearAIConfig() {
   localStorage.removeItem(AI_STORAGE_KEY);
   cachedWorkingTtsModel = null;
+  supportsMulawFormat = true;
 }
 
 /**
@@ -147,13 +157,61 @@ function hasRiffHeader(bytes) {
     && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46; // "RIFF"
 }
 
+// ==================== G.711 μ-law / A-law Low-Bandwidth Decoders (6× smaller!) ====================
+function buildMulawTable() {
+  const table = new Float32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let mu = ~i & 0xff;
+    const sign = mu & 0x80;
+    const exp = (mu >> 4) & 0x07;
+    const mant = mu & 0x0f;
+    let sample = ((mant << 3) + 0x84) << exp;
+    sample -= 0x84;
+    table[i] = (sign ? -sample : sample) / 32768;
+  }
+  return table;
+}
+
+function buildAlawTable() {
+  const table = new Float32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let a = i ^ 0x55;
+    const sign = a & 0x80;
+    const exp = (a >> 4) & 0x07;
+    const mant = a & 0x0f;
+    let sample = mant << 4;
+    if (exp === 0) sample += 8;
+    else { sample += 0x108; sample <<= (exp - 1); }
+    table[i] = (sign ? sample : -sample) / 32768;
+  }
+  return table;
+}
+
+const MULAW_TO_FLOAT = buildMulawTable();
+const ALAW_TO_FLOAT = buildAlawTable();
+
+function detectAudioEncoding(mimeType = '') {
+  const m = String(mimeType || '').toLowerCase();
+  if (m.includes('mulaw') || m.includes('pcmu')) return 'mulaw';
+  if (m.includes('alaw') || m.includes('pcma')) return 'alaw';
+  return 'l16';
+}
+
 function ensureWavBlobUrl(bytes, mimeType = 'audio/L16;rate=24000') {
   // Gemini 3.8 unary returns complete WAV (RIFF header already present — never double-wrap!).
-  if (mimeType.toLowerCase().includes('wav') || hasRiffHeader(bytes)) {
+  const lower = String(mimeType || '').toLowerCase();
+  if (lower.includes('wav') || hasRiffHeader(bytes)) {
     return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
   }
+  if (lower.includes('mp3') || lower.includes('mpeg')) {
+    return URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+  }
+  const encoding = detectAudioEncoding(mimeType);
+  const sampleRate = encoding === 'l16' ? parseSampleRate(mimeType) : 8000;
+  const wavFormatCode = encoding === 'mulaw' ? 7 : encoding === 'alaw' ? 6 : 1;
+  const bytesPerSample = encoding === 'l16' ? 2 : 1;
+  const bitsPerSample = bytesPerSample * 8;
   const pcmLen = bytes.length;
-  const sampleRate = parseSampleRate(mimeType);
   const buffer = new ArrayBuffer(44 + pcmLen);
   const view = new DataView(buffer);
   const writeStr = (offset, str) => {
@@ -164,12 +222,12 @@ function ensureWavBlobUrl(bytes, mimeType = 'audio/L16;rate=24000') {
   writeStr(8, 'WAVE');
   writeStr(12, 'fmt ');
   view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
+  view.setUint16(20, wavFormatCode, true);
   view.setUint16(22, 1, true);
   view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
+  view.setUint32(28, sampleRate * bytesPerSample, true);
+  view.setUint16(32, bytesPerSample, true);
+  view.setUint16(34, bitsPerSample, true);
   writeStr(36, 'data');
   view.setUint32(40, pcmLen, true);
   new Uint8Array(buffer, 44).set(bytes);
@@ -187,10 +245,10 @@ function stripRiffIfFirst(bytes, state) {
 }
 
 class PcmStreamPlayer {
-  constructor(audioCtx, sampleRate = 24000, leadInSec = 0.32) {
+  constructor(audioCtx, sampleRate = 24000, leadInSec = 0.48) {
     this.ctx = audioCtx;
     this.sampleRate = sampleRate;
-    this.leadInSec = leadInSec; // Gentle ~320ms pause before first word so speakers never clip
+    this.leadInSec = leadInSec; // ~480ms jitter buffer + gentle pause for low-internet stability
     this.nextTime = 0;
     this.pendingByte = null;
     this.headerState = { checkedHeader: false };
@@ -200,41 +258,55 @@ class PcmStreamPlayer {
     this.stopped = false;
   }
 
-  pushBytes(rawBytes, sampleRate = this.sampleRate) {
+  pushBytes(rawBytes, sampleRate = this.sampleRate, mimeType = 'audio/L16') {
     if (this.stopped || !rawBytes || !rawBytes.length) return false;
-    this.sampleRate = sampleRate || this.sampleRate;
+    const encoding = detectAudioEncoding(mimeType);
+    const effectiveRate = encoding === 'l16'
+      ? (sampleRate || this.sampleRate)
+      : (sampleRate || 8000);
+    this.sampleRate = effectiveRate;
+
     let bytes = stripRiffIfFirst(rawBytes, this.headerState);
     if (!bytes.length) return false;
 
-    // Preserve odd trailing byte across SSE chunk boundaries to prevent Int16 misalignment clicks
-    if (this.pendingByte !== null) {
-      const merged = new Uint8Array(1 + bytes.length);
-      merged[0] = this.pendingByte;
-      merged.set(bytes, 1);
-      bytes = merged;
-      this.pendingByte = null;
-    }
-    if (bytes.length % 2 === 1) {
-      this.pendingByte = bytes[bytes.length - 1];
-      bytes = bytes.subarray(0, bytes.length - 1);
-    }
-    if (bytes.length < 2) return false;
+    let buffer;
+    let sampleCount;
+    if (encoding === 'mulaw' || encoding === 'alaw') {
+      const lut = encoding === 'mulaw' ? MULAW_TO_FLOAT : ALAW_TO_FLOAT;
+      sampleCount = bytes.length;
+      buffer = this.ctx.createBuffer(1, sampleCount, effectiveRate);
+      const channel = buffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i++) channel[i] = lut[bytes[i]];
+    } else {
+      // Preserve odd trailing byte across SSE chunk boundaries to prevent Int16 misalignment clicks
+      if (this.pendingByte !== null) {
+        const merged = new Uint8Array(1 + bytes.length);
+        merged[0] = this.pendingByte;
+        merged.set(bytes, 1);
+        bytes = merged;
+        this.pendingByte = null;
+      }
+      if (bytes.length % 2 === 1) {
+        this.pendingByte = bytes[bytes.length - 1];
+        bytes = bytes.subarray(0, bytes.length - 1);
+      }
+      if (bytes.length < 2) return false;
 
-    const sampleCount = bytes.length / 2;
-    const buffer = this.ctx.createBuffer(1, sampleCount, this.sampleRate);
-    const channel = buffer.getChannelData(0);
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    for (let i = 0; i < sampleCount; i++) {
-      channel[i] = view.getInt16(i * 2, true) / 32768;
+      sampleCount = bytes.length / 2;
+      buffer = this.ctx.createBuffer(1, sampleCount, effectiveRate);
+      const channel = buffer.getChannelData(0);
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      for (let i = 0; i < sampleCount; i++) {
+        channel[i] = view.getInt16(i * 2, true) / 32768;
+      }
     }
 
-    // Soft 10ms fade-in on the very first chunk to prevent pop/click
+    // Soft 12ms fade-in on the very first chunk to prevent pop/click
     if (!this.fadedFirst) {
       this.fadedFirst = true;
-      const fadeSamples = Math.min(sampleCount, Math.round(this.sampleRate * 0.01));
-      for (let i = 0; i < fadeSamples; i++) {
-        channel[i] *= i / fadeSamples;
-      }
+      const ch = buffer.getChannelData(0);
+      const fadeSamples = Math.min(sampleCount, Math.round(effectiveRate * 0.012));
+      for (let i = 0; i < fadeSamples; i++) ch[i] *= i / fadeSamples;
     }
 
     return this.scheduleBuffer(buffer);
@@ -242,12 +314,16 @@ class PcmStreamPlayer {
 
   scheduleBuffer(buffer) {
     if (this.stopped || !buffer) return false;
+    // Recover automatically if mobile Chrome/Safari suspended the AudioContext during buffering
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
     src.connect(this.ctx.destination);
 
     const now = this.ctx.currentTime;
-    const pad = this.startedAny ? 0.03 : this.leadInSec;
+    const pad = this.startedAny ? 0.06 : this.leadInSec;
     const startAt = Math.max(now + pad, this.nextTime);
     src.start(startAt);
     this.nextTime = startAt + buffer.duration;
@@ -260,14 +336,14 @@ class PcmStreamPlayer {
     return true;
   }
 
-  playInt16(pcmBytes, sampleRate = 24000) {
+  playRaw(bytes, sampleRate = 24000, mimeType = 'audio/L16') {
     this.headerState.checkedHeader = true;
-    return this.pushBytes(pcmBytes, sampleRate);
+    return this.pushBytes(bytes, sampleRate, mimeType);
   }
 
   waitUntilDrained() {
     if (this.stopped || !this.startedAny) return Promise.resolve();
-    const remainingMs = Math.max(0, (this.nextTime - this.ctx.currentTime) * 1000) + 40;
+    const remainingMs = Math.max(0, (this.nextTime - this.ctx.currentTime) * 1000) + 60;
     return new Promise((resolve) => {
       setTimeout(resolve, remainingMs);
     });
@@ -295,7 +371,7 @@ function sanitizeForSpeech(text, lang = 'en') {
     .trim();
 }
 
-function splitIntoSpeechChunks(fullText, maxLen = 360, firstMaxLen = maxLen, lang = 'en') {
+function splitIntoSpeechChunks(fullText, maxLen = 260, firstMaxLen = 140, lang = 'en') {
   const paragraphs = String(fullText || '')
     .replace(/\*\*/g, '')
     .replace(/^#+\s*/gm, '')
@@ -323,7 +399,7 @@ function splitIntoSpeechChunks(fullText, maxLen = 360, firstMaxLen = maxLen, lan
   return chunks.length ? chunks : [sanitizeForSpeech(fullText, lang)].filter(Boolean);
 }
 
-function buildTtsRequestBody(model, text, lang, voiceName) {
+function buildTtsRequestBody(model, text, lang, voiceName, useMulaw = false) {
   const mode = normalizeVoiceLang(lang);
   const cleanText = sanitizeForSpeech(text, mode);
   const styleDesc = mode === 'hi'
@@ -333,7 +409,20 @@ function buildTtsRequestBody(model, text, lang, voiceName) {
       : 'warm, friendly, natural everyday Indian English speaker talking calmly and clearly like a helpful friend';
 
   if (isV38TtsModel(model)) {
-    // Gemini 3.8 TTS reads text verbatim; put delivery style in speechMetadata (never in text!)
+    const genCfg = {
+      responseModalities: ['AUDIO'],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: { voiceName },
+        },
+      },
+    };
+    if (useMulaw) {
+      // 8 kHz G.711 μ-law = 6× less bandwidth than 24 kHz PCM!
+      genCfg.responseFormat = {
+        audio: { mimeType: 'AUDIO_MULAW' },
+      };
+    }
     return JSON.stringify({
       contents: [{
         role: 'user',
@@ -342,18 +431,11 @@ function buildTtsRequestBody(model, text, lang, voiceName) {
           speechMetadata: { style: styleDesc },
         }],
       }],
-      generationConfig: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName },
-          },
-        },
-      },
+      generationConfig: genCfg,
     });
   }
 
-  // Legacy 2.5/3.1 preview models reject speechMetadata & systemInstruction
+  // Legacy 2.5/3.1 preview models reject speechMetadata, systemInstruction, and responseFormat
   const director = mode === 'hi'
     ? `Read warmly in a natural everyday human Indian Hindi voice without extra words:\n\n${cleanText}`
     : mode === 'hinglish'
@@ -378,117 +460,169 @@ function getOrderedTtsModels() {
     : [...TTS_MODELS];
 }
 
+function sleepMs(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new DOMException('Aborted', 'AbortError')); return; }
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); }, { once: true });
+  });
+}
+
 /**
- * Streams raw 24 kHz PCM chunks via SSE directly into PcmStreamPlayer for near-instant TTFA.
- * Calls onFirstAudio() the exact moment the first audio sample is scheduled!
+ * Streams raw audio chunks (8 kHz μ-law in Low Data mode = 6× smaller, or 24 kHz L16 in HD)
+ * via SSE directly into PcmStreamPlayer with an 18s idle watchdog so slow connections never hang silently.
  */
 async function streamGeminiTtsChunk(text, lang, cfg, player, signal, onFirstAudio = null) {
   const voiceName = cfg.ttsVoice && cfg.ttsVoice !== 'browser' ? cfg.ttsVoice : DEFAULT_TTS_VOICE;
   const cleanText = sanitizeForSpeech(text, lang);
-  if (!cleanText) return { ok: true, bytes: new Uint8Array(0), sampleRate: 24000 };
+  if (!cleanText) return { ok: true, bytes: new Uint8Array(0), sampleRate: 24000, mimeType: 'audio/L16' };
 
+  const wantMulaw = cfg.audioQuality !== 'hd';
   let lastErr = null;
   let notifiedFirst = false;
 
   for (const model of getOrderedTtsModels()) {
-    const collected = [];
-    let totalBytes = 0;
-    let sampleRate = 24000;
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': cfg.apiKey,
-          },
-          body: buildTtsRequestBody(model, cleanText, lang, voiceName),
-          signal,
-        }
-      );
-      if (!res.ok) {
-        let msg = `HTTP ${res.status}`;
-        try {
-          const err = await res.json();
-          msg = err?.error?.message || msg;
-        } catch { /* ignore */ }
-        const e = new Error(msg);
-        e.status = res.status;
-        throw e;
-      }
+    const formatAttempts = (isV38TtsModel(model) && wantMulaw && supportsMulawFormat)
+      ? [true, false]
+      : [false];
 
-      if (!res.body) throw new Error('Streaming unsupported');
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let sseBuf = '';
-      let chunkHeaderState = { checkedHeader: false };
+    for (const tryMulaw of formatAttempts) {
+      const collected = [];
+      let totalBytes = 0;
+      let sampleRate = tryMulaw ? 8000 : 24000;
+      let lastMime = tryMulaw ? 'audio/mulaw;rate=8000' : 'audio/L16;rate=24000';
 
-      const handleEventData = (jsonStr) => {
-        const payload = JSON.parse(jsonStr);
-        const parts = payload?.candidates?.[0]?.content?.parts || [];
-        for (const p of parts) {
-          const data = p?.inlineData?.data;
-          if (!data) continue;
-          const mime = p.inlineData.mimeType || 'audio/L16;rate=24000';
-          sampleRate = parseSampleRate(mime);
-          const rawBytes = base64ToUint8(data);
-          const pcmBytes = stripRiffIfFirst(rawBytes, chunkHeaderState);
-          if (!pcmBytes.length) continue;
-
-          if (!notifiedFirst) {
-            notifiedFirst = true;
-            onFirstAudio?.();
-          }
-          if (player) player.pushBytes(pcmBytes, sampleRate);
-          else {
-            collected.push(pcmBytes);
-            totalBytes += pcmBytes.length;
-          }
-        }
+      const chunkAbort = new AbortController();
+      let idleTimer = setTimeout(() => chunkAbort.abort(), 18000);
+      const bumpIdle = () => {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => chunkAbort.abort(), 18000);
       };
+      const onParentAbort = () => chunkAbort.abort();
+      signal?.addEventListener('abort', onParentAbort, { once: true });
 
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        sseBuf += decoder.decode(value, { stream: true });
-        const lines = sseBuf.split(/\r?\n/);
-        sseBuf = lines.pop() || '';
-        for (const line of lines) {
-          if (!line.startsWith('data:')) continue;
-          const jsonStr = line.slice(5).trim();
-          if (!jsonStr || jsonStr === '[DONE]') continue;
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': cfg.apiKey,
+            },
+            body: buildTtsRequestBody(model, cleanText, lang, voiceName, tryMulaw),
+            signal: chunkAbort.signal,
+          }
+        );
+        if (!res.ok) {
+          let msg = `HTTP ${res.status}`;
           try {
-            handleEventData(jsonStr);
-          } catch { /* ignore malformed partial frame */ }
+            const err = await res.json();
+            msg = err?.error?.message || msg;
+          } catch { /* ignore */ }
+          // Remember if model doesn't support AUDIO_MULAW responseFormat and fall back seamlessly
+          if (tryMulaw && (res.status === 400 || res.status === 422)) {
+            supportsMulawFormat = false;
+            continue;
+          }
+          const e = new Error(msg);
+          e.status = res.status;
+          throw e;
         }
-      }
-      if (sseBuf.startsWith('data:')) {
-        const tail = sseBuf.slice(5).trim();
-        if (tail && tail !== '[DONE]') {
-          try { handleEventData(tail); } catch { /* ignore */ }
-        }
-      }
 
-      if (notifiedFirst) {
-        cachedWorkingTtsModel = model;
-        let combined = null;
-        if (!player && totalBytes > 0) {
-          combined = new Uint8Array(totalBytes);
-          let off = 0;
-          for (const b of collected) { combined.set(b, off); off += b.length; }
+        if (!res.body) throw new Error('Streaming unsupported');
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let sseBuf = '';
+        let chunkHeaderState = { checkedHeader: false };
+
+        const handleEventData = (jsonStr) => {
+          const payload = JSON.parse(jsonStr);
+          const parts = payload?.candidates?.[0]?.content?.parts || [];
+          for (const p of parts) {
+            const data = p?.inlineData?.data;
+            if (!data) continue;
+            const mime = p.inlineData.mimeType || lastMime;
+            lastMime = mime;
+            const enc = detectAudioEncoding(mime);
+            sampleRate = enc === 'l16' ? parseSampleRate(mime) : 8000;
+            const rawBytes = base64ToUint8(data);
+            const pcmBytes = stripRiffIfFirst(rawBytes, chunkHeaderState);
+            if (!pcmBytes.length) continue;
+
+            if (!notifiedFirst) {
+              notifiedFirst = true;
+              onFirstAudio?.();
+            }
+            if (player) player.pushBytes(pcmBytes, sampleRate, mime);
+            else {
+              collected.push(pcmBytes);
+              totalBytes += pcmBytes.length;
+            }
+          }
+        };
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          bumpIdle();
+          sseBuf += decoder.decode(value, { stream: true });
+          const lines = sseBuf.split(/\r?\n/);
+          sseBuf = lines.pop() || '';
+          for (const line of lines) {
+            if (!line.startsWith('data:')) continue;
+            const jsonStr = line.slice(5).trim();
+            if (!jsonStr || jsonStr === '[DONE]') continue;
+            try { handleEventData(jsonStr); } catch { /* ignore malformed partial frame */ }
+          }
         }
-        return { ok: true, model, bytes: combined, sampleRate };
+        if (sseBuf.startsWith('data:')) {
+          const tail = sseBuf.slice(5).trim();
+          if (tail && tail !== '[DONE]') {
+            try { handleEventData(tail); } catch { /* ignore */ }
+          }
+        }
+
+        if (notifiedFirst) {
+          cachedWorkingTtsModel = model;
+          let combined = null;
+          if (!player && totalBytes > 0) {
+            combined = new Uint8Array(totalBytes);
+            let off = 0;
+            for (const b of collected) { combined.set(b, off); off += b.length; }
+          }
+          return { ok: true, model, bytes: combined, sampleRate, mimeType: lastMime };
+        }
+        throw new Error('Empty audio stream');
+      } catch (err) {
+        if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+        if (notifiedFirst) return { ok: true, model, bytes: null, sampleRate, mimeType: lastMime };
+        lastErr = err.name === 'AbortError' ? Object.assign(new Error('Audio chunk timed out'), { status: 504 }) : err;
+      } finally {
+        clearTimeout(idleTimer);
+        signal?.removeEventListener('abort', onParentAbort);
       }
-      throw new Error('Empty audio stream');
-    } catch (err) {
-      if (err.name === 'AbortError') throw err;
-      // If audio ALREADY started playing from this model, don't retry and duplicate it!
-      if (notifiedFirst) return { ok: true, model, bytes: null, sampleRate };
-      lastErr = err;
     }
   }
   throw lastErr || new Error('Gemini TTS stream unavailable');
+}
+
+/**
+ * Retries a transient TTS chunk up to 2 times with short backoff so slow mobile internet
+ * never drops the whole consultation silently!
+ */
+async function streamGeminiTtsChunkWithRetry(text, lang, cfg, player, signal, onFirstAudio = null, maxRetries = 2) {
+  let attempt = 0;
+  while (true) {
+    try {
+      return await streamGeminiTtsChunk(text, lang, cfg, player, signal, onFirstAudio);
+    } catch (err) {
+      if (signal?.aborted || err.name === 'AbortError') throw err;
+      attempt += 1;
+      if (attempt > maxRetries) throw err;
+      await sleepMs(attempt * 500, signal);
+    }
+  }
 }
 
 async function synthesizeGeminiTtsUnary(text, lang, cfg, signal) {
@@ -1340,15 +1474,20 @@ export class VoiceKundaliAgent {
     if (!cfg.apiKey || cfg.ttsVoice === 'browser') return;
     const mode = normalizeVoiceLang(this.lang);
     const voiceName = cfg.ttsVoice || DEFAULT_TTS_VOICE;
+    const qual = cfg.audioQuality || DEFAULT_AUDIO_QUALITY;
     const text = THINKING_CUES[mode][0];
-    const cacheKey = `${mode}:${voiceName}:${text}`;
+    const cacheKey = `${mode}:${voiceName}:${qual}:${text}`;
     if (cuePcmCache.has(cacheKey) || this._warmingKey === cacheKey) return;
     this._warmingKey = cacheKey;
     const dummy = new AbortController();
     streamGeminiTtsChunk(text, mode, cfg, null, dummy.signal)
       .then((res) => {
         if (res?.bytes?.length) {
-          cuePcmCache.set(cacheKey, { bytes: res.bytes, sampleRate: res.sampleRate || 24000 });
+          cuePcmCache.set(cacheKey, {
+            bytes: res.bytes,
+            sampleRate: res.sampleRate || (qual === 'low' ? 8000 : 24000),
+            mimeType: res.mimeType || (qual === 'low' ? 'audio/mulaw;rate=8000' : 'audio/L16;rate=24000'),
+          });
         }
       })
       .catch(() => { /* ignore warmup failures */ })
@@ -1423,58 +1562,44 @@ export class VoiceKundaliAgent {
   }
 
   /**
-   * Plays a crisp ~1.5s thinking cue ONLY in real human voice when Gemini TTS is enabled:
-   * - If cached: plays at 0ms in the exact same human voice (gentle 320ms lead-in).
-   * - If NOT cached yet: streams the real human voice cue directly (NEVER robotic browser TTS!)
-   *   while caching it for 0ms instant reuse on future turns.
-   * - Only uses browser speechSynthesis if user explicitly chose 'browser' voice.
+   * Plays a crisp ~1.5s thinking cue ONLY in real human voice when Gemini TTS is enabled.
    */
   startThinkingCue(text, cfg, activeSession) {
     this.cueCancelled = false;
     const mode = normalizeVoiceLang(this.lang);
     const voiceName = cfg.ttsVoice && cfg.ttsVoice !== 'browser' ? cfg.ttsVoice : DEFAULT_TTS_VOICE;
-    const cacheKey = `${mode}:${voiceName}:${text}`;
+    const qual = cfg.audioQuality || DEFAULT_AUDIO_QUALITY;
+    const cacheKey = `${mode}:${voiceName}:${qual}:${text}`;
     const ctx = this.audioCtx;
 
     if (cfg.apiKey && cfg.ttsVoice !== 'browser' && ctx) {
-      const cached = cuePcmCache.get(cacheKey);
+      const cached = cuePcmCache.get(cacheKey)
+        || cuePcmCache.get(`${mode}:${voiceName}:${qual}:${THINKING_CUES[mode][0]}`);
       if (cached) {
         try {
-          const player = new PcmStreamPlayer(ctx, cached.sampleRate, 0.28);
+          const player = new PcmStreamPlayer(ctx, cached.sampleRate, 0.3);
           this.cuePlayer = player;
-          player.playInt16(cached.bytes, cached.sampleRate);
+          player.playRaw(cached.bytes, cached.sampleRate, cached.mimeType);
           return;
         } catch { /* fall through to streaming cue */ }
       }
 
-      // Check if cue[0] was pre-warmed even if rotation picked another index!
-      const fallbackText = THINKING_CUES[mode][0];
-      const fallbackCached = cuePcmCache.get(`${mode}:${voiceName}:${fallbackText}`);
-      if (fallbackCached) {
-        try {
-          const player = new PcmStreamPlayer(ctx, fallbackCached.sampleRate, 0.28);
-          this.cuePlayer = player;
-          player.playInt16(fallbackCached.bytes, fallbackCached.sampleRate);
-          return;
-        } catch { /* ignore */ }
-      }
-
       // Stream the real human cue right now (zero robotic browser voice!)
-      // Wrap pushBytes briefly to capture PCM for 0ms reuse on future turns with ZERO extra API call.
       const cueAbort = new AbortController();
       this.cueAbort = cueAbort;
-      const cuePlayer = new PcmStreamPlayer(ctx, 24000, 0.28);
+      const cuePlayer = new PcmStreamPlayer(ctx, qual === 'low' ? 8000 : 24000, 0.3);
       this.cuePlayer = cuePlayer;
       const captured = [];
       let capturedLen = 0;
+      let capturedMime = qual === 'low' ? 'audio/mulaw;rate=8000' : 'audio/L16;rate=24000';
       const origPush = cuePlayer.pushBytes.bind(cuePlayer);
-      cuePlayer.pushBytes = (rawBytes, sr) => {
+      cuePlayer.pushBytes = (rawBytes, sr, mime) => {
         if (rawBytes?.length) {
-          const copy = new Uint8Array(rawBytes);
-          captured.push(copy);
-          capturedLen += copy.length;
+          captured.push(new Uint8Array(rawBytes));
+          capturedLen += rawBytes.length;
+          if (mime) capturedMime = mime;
         }
-        return origPush(rawBytes, sr);
+        return origPush(rawBytes, sr, mime);
       };
 
       streamGeminiTtsChunk(text, mode, cfg, cuePlayer, cueAbort.signal, () => {
@@ -1487,10 +1612,14 @@ export class VoiceKundaliAgent {
             const merged = new Uint8Array(capturedLen);
             let off = 0;
             for (const c of captured) { merged.set(c, off); off += c.length; }
-            cuePcmCache.set(cacheKey, { bytes: merged, sampleRate: res.sampleRate || 24000 });
+            cuePcmCache.set(cacheKey, {
+              bytes: merged,
+              sampleRate: res.sampleRate || (qual === 'low' ? 8000 : 24000),
+              mimeType: res.mimeType || capturedMime,
+            });
           }
         })
-        .catch(() => { /* silently skip if cue unavailable — real answer starts in ~1s */ });
+        .catch(() => { /* silently skip if cue unavailable — real answer starts shortly */ });
       return;
     }
 
@@ -1569,17 +1698,18 @@ export class VoiceKundaliAgent {
 
       const ctx = this.audioCtx;
       if (ctx) {
-        // Real-time SSE streaming straight into Web Audio — unlimited chunks, each safely <= 380 chars!
-        const chunks = splitIntoSpeechChunks(fullText, 380, 180, this.lang);
-        const player = new PcmStreamPlayer(ctx, 24000);
+        // Real-time low-data SSE streaming straight into Web Audio — compact 260-char chunks, unlimited count!
+        const chunks = splitIntoSpeechChunks(fullText, 260, 140, this.lang);
+        const player = new PcmStreamPlayer(ctx, cfg.audioQuality === 'hd' ? 24000 : 8000, 0.48);
         this.pcmPlayer = player;
         let startedAny = false;
+        let chunkIdx = 0;
 
         try {
-          for (const chunk of chunks) {
+          for (; chunkIdx < chunks.length; chunkIdx++) {
             if (activeSession !== this.sessionId) return;
-            await streamGeminiTtsChunk(
-              chunk,
+            await streamGeminiTtsChunkWithRetry(
+              chunks[chunkIdx],
               this.lang,
               cfg,
               player,
@@ -1591,7 +1721,8 @@ export class VoiceKundaliAgent {
                   this.stopThinkingCue();
                   this.onStateChange({ status: 'speaking', source: 'gemini-tts', voiceName: cfg.ttsVoice, model });
                 }
-              }
+              },
+              2
             );
           }
           if (startedAny) {
@@ -1608,9 +1739,14 @@ export class VoiceKundaliAgent {
           if (startedAny) {
             await player.waitUntilDrained();
             if (activeSession === this.sessionId) {
-              this.cleanupAudio();
-              this.speaking = false;
-              this.onStateChange({ status: 'idle' });
+              const rest = chunks.slice(chunkIdx);
+              if (rest.length) {
+                this.speakBrowserChunks(rest, fullText, activeSession, source);
+              } else {
+                this.cleanupAudio();
+                this.speaking = false;
+                this.onStateChange({ status: 'idle' });
+              }
             }
             return;
           }
@@ -1831,12 +1967,15 @@ export class VoiceKundaliAgent {
 
       const useGeminiTts = Boolean(aiCfg.ttsVoice !== 'browser');
       const ctx = useGeminiTts ? this.audioCtx : null;
-      const streamPlayer = ctx ? new PcmStreamPlayer(ctx, 24000) : null;
+      const streamPlayer = ctx
+        ? new PcmStreamPlayer(ctx, aiCfg.audioQuality === 'hd' ? 24000 : 8000, 0.48)
+        : null;
       if (streamPlayer) this.pcmPlayer = streamPlayer;
 
       let audioStarted = false;
       let ttsFailed = false;
       let spokenChunks = 0;
+      let consecutiveFailures = 0;
       let audioQueue = Promise.resolve();
       const emittedSentences = [];
       let streamedText = '';
@@ -1846,7 +1985,7 @@ export class VoiceKundaliAgent {
         audioQueue = audioQueue.then(async () => {
           if (currentSession !== this.sessionId || ttsFailed) return;
           try {
-            await streamGeminiTtsChunk(
+            await streamGeminiTtsChunkWithRetry(
               sentenceText,
               this.lang,
               aiCfg,
@@ -1860,12 +1999,16 @@ export class VoiceKundaliAgent {
                   this.stopThinkingCue();
                   this.onStateChange({ status: 'speaking', source: 'gemini-tts', voiceName: aiCfg.ttsVoice });
                 }
-              }
+              },
+              2
             );
             spokenChunks += 1;
+            consecutiveFailures = 0;
           } catch (err) {
             if (err.name === 'AbortError' || currentSession !== this.sessionId) return;
-            ttsFailed = true;
+            consecutiveFailures += 1;
+            // Only fall back to browser voice if retries fail completely
+            if (consecutiveFailures >= 1) ttsFailed = true;
           }
         });
       };
