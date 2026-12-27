@@ -516,6 +516,33 @@ function formatConsultationHtml(rawText) {
   }).join('');
 }
 
+let _transcriptRaf = 0;
+let _pendingAgentPayload = null;
+function renderAgentTranscript(aText, aLine, box, uLine, agent) {
+  if (!agent) {
+    if (_transcriptRaf) {
+      cancelAnimationFrame(_transcriptRaf);
+      _transcriptRaf = 0;
+    }
+    _pendingAgentPayload = null;
+    aText.innerHTML = '';
+    aLine.hidden = true;
+    box.hidden = uLine.hidden;
+    return;
+  }
+  _pendingAgentPayload = { aText, aLine, box, uLine, agent };
+  if (_transcriptRaf) return;
+  _transcriptRaf = requestAnimationFrame(() => {
+    _transcriptRaf = 0;
+    const p = _pendingAgentPayload;
+    _pendingAgentPayload = null;
+    if (!p) return;
+    p.aText.innerHTML = formatConsultationHtml(p.agent);
+    p.aLine.hidden = !p.agent;
+    p.box.hidden = p.uLine.hidden && p.aLine.hidden;
+  });
+}
+
 const voiceAgent = new VoiceKundaliAgent({
   onStateChange: ({ status, source, voiceName, message }) => {
     const bar = document.getElementById('voiceAgentBar');
@@ -567,10 +594,10 @@ const voiceAgent = new VoiceKundaliAgent({
       uLine.hidden = !user;
     }
     if (agent !== undefined) {
-      aText.innerHTML = formatConsultationHtml(agent);
-      aLine.hidden = !agent;
+      renderAgentTranscript(aText, aLine, box, uLine, agent);
+    } else {
+      box.hidden = uLine.hidden && aLine.hidden;
     }
-    box.hidden = uLine.hidden && aLine.hidden;
   },
   onHighlight: (payload) => applyVoiceHighlight(payload),
 });
