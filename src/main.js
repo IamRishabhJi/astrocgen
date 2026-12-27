@@ -37,8 +37,6 @@ import {
   GEMINI_MODELS,
   TTS_VOICES,
   DEFAULT_TTS_VOICE,
-  AUDIO_QUALITIES,
-  DEFAULT_AUDIO_QUALITY,
   getAIConfig,
   saveAIConfig,
   clearAIConfig,
@@ -607,9 +605,7 @@ const voiceAgent = new VoiceKundaliAgent({
     } else if (status === 'speaking') {
       const base = t('voiceSpeaking');
       if (source === 'gemini-tts') {
-        statusEl.textContent = voiceName ? `${base} (${voiceName})` : `${base} (AI Voice)`;
-      } else if (source === 'backup') {
-        statusEl.textContent = message ? `${base} · ${message}` : `${base} (Backup Voice)`;
+        statusEl.textContent = voiceName ? `${base} (${voiceName})` : `${base} (Gemini TTS)`;
       } else if (source === 'gemini') {
         statusEl.textContent = `${base} (AI)`;
       } else {
@@ -1658,7 +1654,6 @@ function init() {
   const aiKeyInput = document.getElementById('aiKeyInput');
   const aiModelSelect = document.getElementById('aiModelSelect');
   const aiVoiceSelect = document.getElementById('aiVoiceSelect');
-  const aiQualitySelect = document.getElementById('aiQualitySelect');
   const aiTestStatus = document.getElementById('aiTestStatus');
 
   if (aiModelSelect) {
@@ -1669,11 +1664,6 @@ function init() {
   if (aiVoiceSelect) {
     aiVoiceSelect.innerHTML = TTS_VOICES.map(
       (v) => `<option value="${v.id}">${escapeHtml(v.label)}</option>`
-    ).join('');
-  }
-  if (aiQualitySelect) {
-    aiQualitySelect.innerHTML = AUDIO_QUALITIES.map(
-      (q) => `<option value="${q.id}">${escapeHtml(q.label)}</option>`
     ).join('');
   }
 
@@ -1689,7 +1679,6 @@ function init() {
     if (aiKeyInput) aiKeyInput.value = cfg.apiKey;
     if (aiModelSelect) aiModelSelect.value = cfg.model;
     if (aiVoiceSelect) aiVoiceSelect.value = cfg.ttsVoice || DEFAULT_TTS_VOICE;
-    if (aiQualitySelect) aiQualitySelect.value = cfg.audioQuality || DEFAULT_AUDIO_QUALITY;
     if (aiTestStatus) aiTestStatus.hidden = true;
     aiModal.hidden = false;
   });
@@ -1720,20 +1709,17 @@ function init() {
     const key = aiKeyInput?.value.trim() || '';
     const model = aiModelSelect?.value;
     const ttsVoice = aiVoiceSelect?.value || DEFAULT_TTS_VOICE;
-    const audioQuality = aiQualitySelect?.value || DEFAULT_AUDIO_QUALITY;
-    saveAIConfig({ apiKey: key, model, ttsVoice, audioQuality });
+    saveAIConfig({ apiKey: key, model, ttsVoice });
     updateAiBadge();
     aiModal.hidden = true;
     if (key) voiceAgent.warmUpThinkingCue();
-    const qLabel = audioQuality === 'ultralow' ? 'Ultra Low' : audioQuality === 'low' ? 'Low Data' : 'HD';
-    showToast(key ? `AI enabled (${model} · ${ttsVoice} · ${qLabel})` : 'Using local chart engine');
+    showToast(key ? `AI enabled (${model} · Gemini TTS ${ttsVoice})` : 'Using local chart engine');
   });
 
   document.getElementById('aiClearBtn')?.addEventListener('click', () => {
     clearAIConfig();
     if (aiKeyInput) aiKeyInput.value = '';
     if (aiVoiceSelect) aiVoiceSelect.value = DEFAULT_TTS_VOICE;
-    if (aiQualitySelect) aiQualitySelect.value = DEFAULT_AUDIO_QUALITY;
     if (aiTestStatus) aiTestStatus.hidden = true;
     updateAiBadge();
     showToast('Removed saved API key from browser');

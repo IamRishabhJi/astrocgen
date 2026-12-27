@@ -13,13 +13,6 @@ import { findActiveDasha, computeSubPeriods, formatShortDate } from './astroEngi
 export const AI_STORAGE_KEY = 'astrocgen_ai_cfg_v1';
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const DEFAULT_TTS_VOICE = 'Charon';
-export const DEFAULT_AUDIO_QUALITY = 'low';
-
-export const AUDIO_QUALITIES = [
-  { id: 'low', label: 'Balanced Low Data · MP3 (3× smaller · Poor/medium net)' },
-  { id: 'ultralow', label: 'Ultra Low Data · 8 kHz (6× smaller · Very slow net)' },
-  { id: 'hd', label: 'HD Studio · 24 kHz (Best on Wi-Fi / 5G)' },
-];
 
 export const GEMINI_MODELS = [
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Fastest · Recommended)' },
@@ -28,29 +21,26 @@ export const GEMINI_MODELS = [
   { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Legacy)' },
 ];
 
+// Official Gemini Neural prebuilt voices ONLY (no browser voice fallback)
 export const TTS_VOICES = [
   { id: 'Charon', label: 'Acharya — Charon (Deep, Calm, Wise · Recommended)' },
   { id: 'Sadaltager', label: 'Guru — Sadaltager (Scholarly & Warm)' },
   { id: 'Orus', label: 'Pandit — Orus (Steady & Clear Male)' },
   { id: 'Kore', label: 'Acharya — Kore (Warm & Dignified Female)' },
   { id: 'Sulafat', label: 'Vani — Sulafat (Gentle & Soothing Female)' },
-  { id: 'browser', label: 'Browser Built-in Voice (Instant · Zero data)' },
 ];
 
-// Prioritize GA low-latency Gemini 3.8 Flash-Lite TTS, with fallback to legacy previews.
-const TTS_MODELS = [
-  'gemini-3.8-flash-lite-tts',
-  'gemini-3.8-flash-tts',
-  'gemini-3.1-flash-tts-preview',
-  'gemini-2.5-flash-preview-tts',
+// Official Gemini TTS routes & models in priority order:
+// 1. Gemini 3.8 TTS via /v1beta/interactions (returns ready-to-play 24 kHz audio/wav)
+// 2. Legacy Gemini TTS via /v1beta/models/{model}:generateContent (returns audio/L16 or audio/wav)
+const TTS_TARGETS = [
+  { route: 'interactions', model: 'gemini-3.8-flash-lite-tts' },
+  { route: 'interactions', model: 'gemini-3.8-flash-tts' },
+  { route: 'generateContent', model: 'gemini-3.1-flash-tts-preview' },
+  { route: 'generateContent', model: 'gemini-2.5-flash-preview-tts' },
 ];
 
-let cachedWorkingTtsModel = null;
-const rejectedFormatModels = new Set(); // tracks `${model}:${format}` returning 400/422
-const rejectedMetadataModels = new Set(); // tracks models rejecting speechMetadata
-let ttsUnavailableUntil = 0; // 20s cooldown if all TTS models fail so backup voice responds in 0ms
-
-const isV38TtsModel = (model) => model.startsWith('gemini-3.8-');
+let cachedWorkingTtsTarget = null;
 
 export function normalizeVoiceLang(lang) {
   if (lang === 'hi') return 'hi';
@@ -71,7 +61,7 @@ const THINKING_CUES = {
   ],
 };
 
-// In-memory cache of real human Gemini TTS thinking cue blob bytes (key = `${lang}:${voice}:${qual}:${cue}`)
+// In-memory cache of normal Gemini TTS thinking cue WAV blobs (key = `${lang}:${voice}:${cue}`)
 const cueBlobCache = new Map();
 
 function getThinkingCue(lang) {
@@ -85,36 +75,31 @@ const SILENT_WAV_DATA_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABA
 export function getAIConfig() {
   try {
     const raw = localStorage.getItem(AI_STORAGE_KEY);
-    if (!raw) return { apiKey: '', model: DEFAULT_GEMINI_MODEL, ttsVoice: DEFAULT_TTS_VOICE, audioQuality: DEFAULT_AUDIO_QUALITY };
+    if (!raw) return { apiKey: '', model: DEFAULT_GEMINI_MODEL, ttsVoice: DEFAULT_TTS_VOICE };
     const parsed = JSON.parse(raw);
     return {
       apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '',
       model: GEMINI_MODELS.some((m) => m.id === parsed.model) ? parsed.model : DEFAULT_GEMINI_MODEL,
       ttsVoice: TTS_VOICES.some((v) => v.id === parsed.ttsVoice) ? parsed.ttsVoice : DEFAULT_TTS_VOICE,
-      audioQuality: AUDIO_QUALITIES.some((q) => q.id === parsed.audioQuality) ? parsed.audioQuality : DEFAULT_AUDIO_QUALITY,
     };
   } catch {
-    return { apiKey: '', model: DEFAULT_GEMINI_MODEL, ttsVoice: DEFAULT_TTS_VOICE, audioQuality: DEFAULT_AUDIO_QUALITY };
+    return { apiKey: '', model: DEFAULT_GEMINI_MODEL, ttsVoice: DEFAULT_TTS_VOICE };
   }
 }
 
-export function saveAIConfig({ apiKey, model, ttsVoice, audioQuality }) {
+export function saveAIConfig({ apiKey, model, ttsVoice }) {
   const cleanKey = (apiKey || '').trim();
   const cleanModel = GEMINI_MODELS.some((m) => m.id === model) ? model : DEFAULT_GEMINI_MODEL;
   const cleanVoice = TTS_VOICES.some((v) => v.id === ttsVoice) ? ttsVoice : DEFAULT_TTS_VOICE;
-  const cleanQuality = AUDIO_QUALITIES.some((q) => q.id === audioQuality) ? audioQuality : DEFAULT_AUDIO_QUALITY;
-  const cfg = { apiKey: cleanKey, model: cleanModel, ttsVoice: cleanVoice, audioQuality: cleanQuality };
+  const cfg = { apiKey: cleanKey, model: cleanModel, ttsVoice: cleanVoice };
   localStorage.setItem(AI_STORAGE_KEY, JSON.stringify(cfg));
-  ttsUnavailableUntil = 0;
+  cachedWorkingTtsTarget = null;
   return cfg;
 }
 
 export function clearAIConfig() {
   localStorage.removeItem(AI_STORAGE_KEY);
-  cachedWorkingTtsModel = null;
-  rejectedFormatModels.clear();
-  rejectedMetadataModels.clear();
-  ttsUnavailableUntil = 0;
+  cachedWorkingTtsTarget = null;
 }
 
 /**
@@ -138,7 +123,7 @@ export async function testGeminiKey(apiKey) {
   return true;
 }
 
-// ==================== Universal Browser-Native Audio Blob Builder ====================
+// ==================== Normal Gemini WAV Audio Helpers ====================
 function parseSampleRate(mimeType = '') {
   const m = String(mimeType || '').match(/rate=(\d+)/i);
   return m ? Number(m[1]) : 24000;
@@ -157,58 +142,6 @@ function hasRiffHeader(bytes) {
     && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46; // "RIFF"
 }
 
-function hasMp3Header(bytes) {
-  if (!bytes || bytes.length < 4) return false;
-  // ID3 tag or MPEG frame sync
-  if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) return true;
-  if (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) return true;
-  return false;
-}
-
-function detectAudioEncoding(mimeType = '') {
-  const m = String(mimeType || '').toLowerCase();
-  if (m.includes('mp3') || m.includes('mpeg')) return 'mp3';
-  if (m.includes('ogg') || m.includes('opus')) return 'ogg';
-  if (m.includes('mulaw') || m.includes('pcmu')) return 'mulaw';
-  if (m.includes('alaw') || m.includes('pcma')) return 'alaw';
-  if (m.includes('wav')) return 'wav';
-  return 'l16';
-}
-
-// G.711 μ-law → Linear Int16 PCM lookup (so 8 kHz μ-law plays on EVERY phone/browser including Safari!)
-function decodeMulawToPcm16(bytes) {
-  const out = new Uint8Array(bytes.length * 2);
-  const view = new DataView(out.buffer);
-  for (let i = 0; i < bytes.length; i++) {
-    const mu = ~bytes[i] & 0xff;
-    const sign = mu & 0x80;
-    const exp = (mu >> 4) & 0x07;
-    const mant = mu & 0x0f;
-    let sample = ((mant << 3) + 0x84) << exp;
-    sample -= 0x84;
-    if (sign) sample = -sample;
-    view.setInt16(i * 2, Math.max(-32768, Math.min(32767, sample)), true);
-  }
-  return out;
-}
-
-function decodeAlawToPcm16(bytes) {
-  const out = new Uint8Array(bytes.length * 2);
-  const view = new DataView(out.buffer);
-  for (let i = 0; i < bytes.length; i++) {
-    const a = bytes[i] ^ 0x55;
-    const sign = a & 0x80;
-    const exp = (a >> 4) & 0x07;
-    const mant = a & 0x0f;
-    let sample = mant << 4;
-    if (exp === 0) sample += 8;
-    else { sample += 0x108; sample <<= (exp - 1); }
-    if (!sign) sample = -sample;
-    view.setInt16(i * 2, Math.max(-32768, Math.min(32767, sample)), true);
-  }
-  return out;
-}
-
 function wrapPcm16AsWavBlob(pcmBytes, sampleRate = 24000) {
   const pcmLen = pcmBytes.length;
   const buffer = new ArrayBuffer(44 + pcmLen);
@@ -221,8 +154,8 @@ function wrapPcm16AsWavBlob(pcmBytes, sampleRate = 24000) {
   writeStr(8, 'WAVE');
   writeStr(12, 'fmt ');
   view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); // Universal Linear PCM (plays on 100% of browsers/OSes!)
-  view.setUint16(22, 1, true);
+  view.setUint16(20, 1, true); // Standard Linear PCM
+  view.setUint16(22, 1, true); // Mono
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * 2, true);
   view.setUint16(32, 2, true);
@@ -233,17 +166,11 @@ function wrapPcm16AsWavBlob(pcmBytes, sampleRate = 24000) {
   return new Blob([buffer], { type: 'audio/wav' });
 }
 
-function buildPlayableBlob(bytes, mimeType = 'audio/L16;rate=24000') {
+function buildNormalWavBlob(bytes, mimeType = 'audio/wav') {
   if (!bytes || !bytes.length) return null;
   if (hasRiffHeader(bytes)) return new Blob([bytes], { type: 'audio/wav' });
-  if (hasMp3Header(bytes)) return new Blob([bytes], { type: 'audio/mpeg' });
-
-  const enc = detectAudioEncoding(mimeType);
-  if (enc === 'mp3') return new Blob([bytes], { type: 'audio/mpeg' });
-  if (enc === 'ogg') return new Blob([bytes], { type: 'audio/ogg' });
-  if (enc === 'wav') return new Blob([bytes], { type: 'audio/wav' });
-  if (enc === 'mulaw') return wrapPcm16AsWavBlob(decodeMulawToPcm16(bytes), 8000);
-  if (enc === 'alaw') return wrapPcm16AsWavBlob(decodeAlawToPcm16(bytes), 8000);
+  const m = String(mimeType || '').toLowerCase();
+  if (m.includes('wav')) return new Blob([bytes], { type: 'audio/wav' });
   return wrapPcm16AsWavBlob(bytes, parseSampleRate(mimeType));
 }
 
@@ -258,7 +185,7 @@ function sanitizeForSpeech(text, lang = 'en') {
     .trim();
 }
 
-function splitIntoSpeechChunks(fullText, maxLen = 220, firstMaxLen = 180, lang = 'en') {
+function splitIntoSpeechChunks(fullText, maxLen = 280, firstMaxLen = 200, lang = 'en') {
   const paragraphs = String(fullText || '')
     .replace(/\*\*/g, '')
     .replace(/^#+\s*/gm, '')
@@ -278,7 +205,6 @@ function splitIntoSpeechChunks(fullText, maxLen = 220, firstMaxLen = 180, lang =
         buf = (buf + ' ' + piece).trim();
       } else {
         if (buf) chunks.push(buf);
-        // If a single sentence itself exceeds limit, split cleanly on spaces so no chunk is huge
         if (piece.length > maxLen) {
           let rest = piece;
           while (rest.length > maxLen) {
@@ -298,62 +224,23 @@ function splitIntoSpeechChunks(fullText, maxLen = 220, firstMaxLen = 180, lang =
   return chunks.length ? chunks : [sanitizeForSpeech(fullText, lang)].filter(Boolean);
 }
 
-function buildTtsRequestBody(model, text, lang, voiceName, requestedMime = '', useMetadata = true) {
+function getSpeechStyleDescription(lang) {
   const mode = normalizeVoiceLang(lang);
-  const cleanText = sanitizeForSpeech(text, mode);
-  const styleDesc = mode === 'hi'
-    ? 'warm, friendly, natural everyday Indian Hindi speaker talking calmly on a phone call, simple clear pronunciation'
-    : mode === 'hinglish'
-      ? 'warm, friendly, modern young Indian speaker talking naturally on a call in everyday Hinglish (smooth mix of Hindi and English in a real Indian accent)'
-      : 'warm, friendly, natural everyday Indian English speaker talking calmly and clearly on a phone call';
-
-  if (isV38TtsModel(model) && useMetadata) {
-    const genCfg = {
-      responseModalities: ['AUDIO'],
-      speechConfig: {
-        voiceConfig: {
-          prebuiltVoiceConfig: { voiceName },
-        },
-      },
-    };
-    if (requestedMime) {
-      genCfg.responseFormat = { audio: { mimeType: requestedMime } };
-    }
-    return JSON.stringify({
-      contents: [{
-        role: 'user',
-        parts: [{
-          text: cleanText,
-          speechMetadata: { style: styleDesc },
-        }],
-      }],
-      generationConfig: genCfg,
-    });
+  if (mode === 'hi') {
+    return 'warm, friendly, natural everyday Indian Hindi speaker talking calmly on a phone call, simple clear pronunciation';
   }
-
-  // Legacy / fallback schema (zero speechMetadata, zero responseFormat)
-  const director = mode === 'hi'
-    ? `Read warmly in a natural everyday human Indian Hindi voice without extra words:\n\n${cleanText}`
-    : mode === 'hinglish'
-      ? `Read warmly in a natural modern Indian Hinglish voice (Hindi-English mix) without extra words:\n\n${cleanText}`
-      : `Read warmly in a natural everyday human Indian English voice without extra words:\n\n${cleanText}`;
-  return JSON.stringify({
-    contents: [{ role: 'user', parts: [{ text: director }] }],
-    generationConfig: {
-      responseModalities: ['AUDIO'],
-      speechConfig: {
-        voiceConfig: {
-          prebuiltVoiceConfig: { voiceName },
-        },
-      },
-    },
-  });
+  if (mode === 'hinglish') {
+    return 'warm, friendly, modern young Indian speaker talking naturally on a call in everyday Hinglish (smooth mix of Hindi and English in a real Indian accent)';
+  }
+  return 'warm, friendly, natural everyday Indian English speaker talking calmly and clearly on a phone call';
 }
 
-function getOrderedTtsModels() {
-  return cachedWorkingTtsModel
-    ? [cachedWorkingTtsModel, ...TTS_MODELS.filter((m) => m !== cachedWorkingTtsModel)]
-    : [...TTS_MODELS];
+function getOrderedTtsTargets() {
+  if (!cachedWorkingTtsTarget) return [...TTS_TARGETS];
+  return [
+    cachedWorkingTtsTarget,
+    ...TTS_TARGETS.filter((t) => !(t.route === cachedWorkingTtsTarget.route && t.model === cachedWorkingTtsTarget.model)),
+  ];
 }
 
 function sleepMs(ms, signal) {
@@ -364,133 +251,179 @@ function sleepMs(ms, signal) {
   });
 }
 
-function getDesiredMimeForQuality(audioQuality) {
-  if (audioQuality === 'ultralow') return 'AUDIO_MULAW'; // 6× smaller (8 kHz)
-  if (audioQuality === 'low') return 'AUDIO_MP3';        // 3× smaller (clear phone call!)
-  return '';                                             // default HD 24 kHz WAV
+function extractInteractionsAudio(data) {
+  const direct = data?.output_audio;
+  if (direct?.data) {
+    return { bytes: base64ToUint8(direct.data), mimeType: direct.mime_type || direct.mimeType || 'audio/wav' };
+  }
+  const steps = Array.isArray(data?.steps) ? data.steps : [];
+  const audioItems = [];
+  for (const step of steps) {
+    if (step?.type !== 'model_output' || !Array.isArray(step.content)) continue;
+    for (const item of step.content) {
+      if (item?.type === 'audio' && item.data) {
+        audioItems.push(item);
+      }
+    }
+  }
+  if (!audioItems.length) return null;
+  const last = audioItems[audioItems.length - 1];
+  return {
+    bytes: base64ToUint8(last.data),
+    mimeType: last.mime_type || last.mimeType || 'audio/wav',
+  };
+}
+
+function extractGenerateContentAudio(data) {
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const audioParts = parts.filter((p) => p?.inlineData?.data);
+  if (!audioParts.length) return null;
+  const mimeType = audioParts[0].inlineData.mimeType || 'audio/L16;rate=24000';
+  const byteArrays = audioParts.map((p) => base64ToUint8(p.inlineData.data));
+  let merged = byteArrays[0];
+  if (byteArrays.length > 1) {
+    const total = byteArrays.reduce((sum, b) => sum + b.length, 0);
+    merged = new Uint8Array(total);
+    let off = 0;
+    for (const b of byteArrays) { merged.set(b, off); off += b.length; }
+  }
+  return { bytes: merged, mimeType };
+}
+
+async function callSingleTtsTarget(target, cleanText, lang, voiceName, apiKey, signal) {
+  const styleDesc = getSpeechStyleDescription(lang);
+  const mode = normalizeVoiceLang(lang);
+
+  if (target.route === 'interactions') {
+    const body = {
+      model: target.model,
+      input: [{
+        type: 'user_input',
+        content: [{
+          type: 'text',
+          text: cleanText,
+          annotations: [{
+            type: 'speech_metadata',
+            style: styleDesc,
+          }],
+        }],
+      }],
+      response_format: { type: 'audio' },
+      generation_config: {
+        speech_config: [{ voice: voiceName }],
+      },
+    };
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const errData = await res.json();
+        msg = errData?.error?.message || msg;
+      } catch { /* ignore */ }
+      throw Object.assign(new Error(`${target.model}: ${msg}`), { status: res.status });
+    }
+    const data = await res.json();
+    const extracted = extractInteractionsAudio(data);
+    if (!extracted) throw new Error(`${target.model}: No audio returned`);
+    const blob = buildNormalWavBlob(extracted.bytes, extracted.mimeType);
+    if (!blob) throw new Error(`${target.model}: Invalid WAV audio bytes`);
+    return { ok: true, blob, mimeType: 'audio/wav', model: target.model, route: target.route };
+  }
+
+  // Standard legacy :generateContent route (audio/wav or 24 kHz audio/L16)
+  const director = mode === 'hi'
+    ? `Read warmly in a natural everyday human Indian Hindi voice without extra words:\n\n${cleanText}`
+    : mode === 'hinglish'
+      ? `Read warmly in a natural modern Indian Hinglish voice (Hindi-English mix) without extra words:\n\n${cleanText}`
+      : `Read warmly in a natural everyday human Indian English voice without extra words:\n\n${cleanText}`;
+  const body = {
+    contents: [{ role: 'user', parts: [{ text: director }] }],
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: { voiceName },
+        },
+      },
+    },
+  };
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(target.model)}:generateContent`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify(body),
+      signal,
+    }
+  );
+  if (!res.ok) {
+    let msg = `HTTP ${res.status}`;
+    try {
+      const errData = await res.json();
+      msg = errData?.error?.message || msg;
+    } catch { /* ignore */ }
+    throw Object.assign(new Error(`${target.model}: ${msg}`), { status: res.status });
+  }
+  const data = await res.json();
+  const extracted = extractGenerateContentAudio(data);
+  if (!extracted) throw new Error(`${target.model}: No audio returned`);
+  const blob = buildNormalWavBlob(extracted.bytes, extracted.mimeType);
+  if (!blob) throw new Error(`${target.model}: Invalid WAV audio bytes`);
+  return { ok: true, blob, mimeType: 'audio/wav', model: target.model, route: target.route };
 }
 
 /**
- * Fast, rock-solid Gemini TTS synthesizer returning a universally playable Blob (MP3/WAV):
- * - Tight 9s timeout per attempt (never hangs silently!)
- * - Automatic format fallback (MP3 / MULAW → default WAV/L16) remembered per model
- * - Automatic speechMetadata → inline prompt fallback remembered per model
- * - Caches working model so every subsequent chunk hits try #1 immediately!
- * - Short 20s cooldown if all models fail so poor networks never stall chunk-by-chunk.
+ * Pure official Gemini TTS synthesizer returning normal 24 kHz WAV audio.
+ * Tries Gemini 3.8 official /v1beta/interactions first, then legacy :generateContent models.
+ * Caches the working route/model so all subsequent chunks hit try #1 immediately.
  */
-async function synthesizeTtsChunk(text, lang, cfg, signal, { timeoutMs = 10000, maxRetries = 1 } = {}) {
-  const voiceName = cfg.ttsVoice && cfg.ttsVoice !== 'browser' ? cfg.ttsVoice : DEFAULT_TTS_VOICE;
+async function synthesizeTtsChunk(text, lang, cfg, signal, { timeoutMs = 20000, maxRetries = 1 } = {}) {
+  const voiceName = TTS_VOICES.some((v) => v.id === cfg.ttsVoice) ? cfg.ttsVoice : DEFAULT_TTS_VOICE;
   const cleanText = sanitizeForSpeech(text, lang);
   if (!cleanText) return { ok: true, blob: null, model: '' };
+  if (!cfg.apiKey) throw new Error('Gemini API key required for Gemini TTS.');
 
-  if (Date.now() < ttsUnavailableUntil) {
-    throw new Error('TTS temporarily unavailable (using backup voice)');
-  }
-
-  const desiredMime = getDesiredMimeForQuality(cfg.audioQuality);
   let lastErr = null;
-
   for (let retry = 0; retry <= maxRetries; retry++) {
-    if (retry > 0) await sleepMs(400 * retry, signal);
+    if (retry > 0) await sleepMs(500 * retry, signal);
 
-    for (const model of getOrderedTtsModels()) {
-      const canUseMeta = isV38TtsModel(model) && !rejectedMetadataModels.has(model);
-      const attempts = [];
-      if (canUseMeta) {
-        if (desiredMime && !rejectedFormatModels.has(`${model}:${desiredMime}`)) {
-          attempts.push({ mime: desiredMime, meta: true });
-        }
-        attempts.push({ mime: '', meta: true });
-      }
-      attempts.push({ mime: '', meta: false });
+    for (const target of getOrderedTtsTargets()) {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      const localAbort = new AbortController();
+      const timer = setTimeout(() => localAbort.abort(), timeoutMs);
+      const onParentAbort = () => localAbort.abort();
+      signal?.addEventListener('abort', onParentAbort, { once: true });
 
-      for (const att of attempts) {
-        const localAbort = new AbortController();
-        const timer = setTimeout(() => localAbort.abort(), timeoutMs);
-        const onParentAbort = () => localAbort.abort();
-        signal?.addEventListener('abort', onParentAbort, { once: true });
-
-        try {
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'x-goog-api-key': cfg.apiKey,
-              },
-              body: buildTtsRequestBody(model, cleanText, lang, voiceName, att.mime, att.meta),
-              signal: localAbort.signal,
-            }
-          );
-
-          if (!res.ok) {
-            let msg = `HTTP ${res.status}`;
-            try {
-              const errData = await res.json();
-              msg = errData?.error?.message || msg;
-            } catch { /* ignore */ }
-
-            if (res.status === 400 || res.status === 422) {
-              if (att.mime) {
-                rejectedFormatModels.add(`${model}:${att.mime}`);
-                continue;
-              }
-              if (att.meta) {
-                rejectedMetadataModels.add(model);
-                continue;
-              }
-            }
-            const err = new Error(msg);
-            err.status = res.status;
-            throw err;
-          }
-
-          const data = await res.json();
-          const parts = data?.candidates?.[0]?.content?.parts || [];
-          const audioParts = parts.filter((p) => p?.inlineData?.data);
-          if (!audioParts.length) throw new Error('No audio returned');
-
-          // Merge all inline audio parts safely
-          const firstMime = audioParts[0].inlineData.mimeType || 'audio/L16;rate=24000';
-          const byteArrays = audioParts.map((p) => base64ToUint8(p.inlineData.data));
-          let merged = byteArrays[0];
-          if (byteArrays.length > 1) {
-            const total = byteArrays.reduce((sum, b) => sum + b.length, 0);
-            merged = new Uint8Array(total);
-            let off = 0;
-            for (const b of byteArrays) { merged.set(b, off); off += b.length; }
-          }
-
-          const blob = buildPlayableBlob(merged, firstMime);
-          if (!blob) throw new Error('Invalid audio bytes');
-
-          cachedWorkingTtsModel = model;
-          ttsUnavailableUntil = 0;
-          return { ok: true, blob, mimeType: firstMime, model };
-        } catch (err) {
-          if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-          lastErr = err.name === 'AbortError'
-            ? Object.assign(new Error('Audio timeout'), { status: 504 })
-            : err;
-          // On 401/403 stop immediately — bad key
-          if (lastErr.status === 401 || lastErr.status === 403) {
-            ttsUnavailableUntil = Date.now() + 30000;
-            throw lastErr;
-          }
-          // On 404 skip straight to next model
-          if (lastErr.status === 404) break;
-        } finally {
-          clearTimeout(timer);
-          signal?.removeEventListener('abort', onParentAbort);
-        }
+      try {
+        const result = await callSingleTtsTarget(target, cleanText, lang, voiceName, cfg.apiKey, localAbort.signal);
+        cachedWorkingTtsTarget = target;
+        return result;
+      } catch (err) {
+        if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+        lastErr = err.name === 'AbortError'
+          ? Object.assign(new Error(`${target.model}: Audio timeout`), { status: 504 })
+          : err;
+        // On 401/403 stop immediately — bad key / auth issue
+        if (lastErr.status === 401 || lastErr.status === 403) throw lastErr;
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onParentAbort);
       }
     }
   }
 
-  // Remember brief cooldown so remaining chunks fall straight to backup voice with 0 lag
-  ttsUnavailableUntil = Date.now() + 20000;
-  throw lastErr || new Error('Voice unavailable');
+  throw lastErr || new Error('Gemini TTS unavailable');
 }
 
 // ==================== Astrological Analysis Helpers ====================
@@ -1193,7 +1126,7 @@ export function answerVoiceQuestion(rawQuery, chart, lang = 'en') {
   };
 }
 
-// ==================== Unlocked Phone-Call Human Voice & STT Controller ====================
+// ==================== Pure Gemini TTS Phone-Call Voice & STT Controller ====================
 export class VoiceKundaliAgent {
   constructor(callbacks = {}) {
     this.onStateChange = callbacks.onStateChange || (() => {});
@@ -1204,7 +1137,6 @@ export class VoiceKundaliAgent {
     this.speaking = false;
     this.listening = false;
     this.sessionId = 0;
-    this.voices = [];
     this.history = [];
     this.lastFullAnswer = '';
     this.sharedAudio = null;
@@ -1216,17 +1148,11 @@ export class VoiceKundaliAgent {
     this.pendingTimers = new Set();
     this._warmingKey = null;
 
-    this.speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
     const Rec = typeof window !== 'undefined'
       ? (window.SpeechRecognition || window.webkitSpeechRecognition)
       : null;
     this.recognitionSupported = Boolean(Rec);
     this.RecClass = Rec;
-
-    if (this.speechSupported) {
-      this.refreshVoices();
-      window.speechSynthesis.addEventListener?.('voiceschanged', () => this.refreshVoices());
-    }
   }
 
   ensureAudioElement() {
@@ -1243,7 +1169,7 @@ export class VoiceKundaliAgent {
 
   /**
    * Call synchronously inside click/submit/mic handlers so Android Chrome, iOS Safari,
-   * and Bluetooth speakers allow async audio playback for the whole turn.
+   * and Bluetooth speakers allow async WAV playback for the whole turn.
    */
   unlockAudio() {
     const audio = this.ensureAudioElement();
@@ -1254,9 +1180,6 @@ export class VoiceKundaliAgent {
         const p = audio.play();
         if (p && typeof p.catch === 'function') p.catch(() => {});
       } catch { /* ignore unlock failures */ }
-    }
-    if (this.speechSupported) {
-      try { window.speechSynthesis.resume?.(); } catch { /* ignore */ }
     }
   }
 
@@ -1288,64 +1211,31 @@ export class VoiceKundaliAgent {
     this.lastFullAnswer = '';
   }
 
-  refreshVoices() {
-    if (!this.speechSupported) return;
-    this.voices = window.speechSynthesis.getVoices() || [];
-  }
-
-  pickBestVoice(bcp47) {
-    if (!this.voices.length) this.refreshVoices();
-    const lower = bcp47.toLowerCase();
-    if (lower.startsWith('hi')) {
-      return (
-        this.voices.find((v) => /microsoft\s*(swara|madhur).*online|natural/i.test(v.name) && v.lang.toLowerCase().startsWith('hi'))
-        || this.voices.find((v) => /google/i.test(v.name) && v.lang.toLowerCase() === 'hi-in')
-        || this.voices.find((v) => v.lang.toLowerCase() === 'hi-in' && /lekha|neural|natural/i.test(v.name))
-        || this.voices.find((v) => v.lang.toLowerCase() === 'hi-in')
-        || this.voices.find((v) => v.lang.toLowerCase().startsWith('hi'))
-        || this.voices.find((v) => /hindi/i.test(v.name))
-        || null
-      );
-    }
-    return (
-      this.voices.find((v) => /microsoft\s*(neerja|prabhat).*online|natural/i.test(v.name))
-      || this.voices.find((v) => /google/i.test(v.name) && v.lang.toLowerCase() === 'en-in')
-      || this.voices.find((v) => v.lang.toLowerCase() === 'en-in' && /rishi|veena|heera|neural|natural/i.test(v.name))
-      || this.voices.find((v) => v.lang.toLowerCase() === 'en-in')
-      || this.voices.find((v) => /google.*uk english male|microsoft.*online/i.test(v.name))
-      || this.voices.find((v) => v.lang.toLowerCase() === 'en-gb')
-      || this.voices.find((v) => v.lang.toLowerCase().startsWith('en'))
-      || null
-    );
-  }
-
   setLanguage(lang) {
     this.lang = normalizeVoiceLang(lang);
   }
 
   getCueCacheKey(mode, cfg, text) {
-    const voiceName = cfg.ttsVoice && cfg.ttsVoice !== 'browser' ? cfg.ttsVoice : DEFAULT_TTS_VOICE;
-    const qual = cfg.audioQuality || DEFAULT_AUDIO_QUALITY;
-    return `${mode}:${voiceName}:${qual}:${text}`;
+    const voiceName = TTS_VOICES.some((v) => v.id === cfg.ttsVoice) ? cfg.ttsVoice : DEFAULT_TTS_VOICE;
+    return `${mode}:${voiceName}:${text}`;
   }
 
   /**
-   * Silently pre-warms the short human thinking cue Blob when user focuses input / toggles language / saves key,
-   * so turn #1 plays the exact real human cue with zero lag.
+   * Silently pre-warms the short Gemini TTS thinking cue WAV when user focuses input / toggles language / saves key.
    */
   warmUpThinkingCue() {
     const cfg = getAIConfig();
-    if (!cfg.apiKey || cfg.ttsVoice === 'browser') return;
+    if (!cfg.apiKey) return;
     const mode = normalizeVoiceLang(this.lang);
     const text = getThinkingCue(mode);
     const cacheKey = this.getCueCacheKey(mode, cfg, text);
     if (cueBlobCache.has(cacheKey) || this._warmingKey === cacheKey) return;
     this._warmingKey = cacheKey;
     const dummy = new AbortController();
-    synthesizeTtsChunk(text, mode, cfg, dummy.signal, { timeoutMs: 8000, maxRetries: 0 })
+    synthesizeTtsChunk(text, mode, cfg, dummy.signal, { timeoutMs: 12000, maxRetries: 0 })
       .then((res) => {
         if (res?.blob) {
-          cueBlobCache.set(cacheKey, { blob: res.blob, mimeType: res.mimeType || '' });
+          cueBlobCache.set(cacheKey, { blob: res.blob, mimeType: 'audio/wav', model: res.model || '' });
         }
       })
       .catch(() => { /* ignore warmup failures */ })
@@ -1389,16 +1279,19 @@ export class VoiceKundaliAgent {
       try { this.recognition.abort(); } catch { /* ignore */ }
       this.listening = false;
     }
-    if (this.speechSupported) {
-      try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
-    }
     this.speaking = false;
     this.onHighlight({ house: null, planet: null, chartKey: 'd1' });
     this.onStateChange({ status: 'idle' });
   }
 
+  getNoKeyMessage() {
+    if (this.lang === 'hi') return 'Gemini TTS आवाज़ के लिए कृपया AI Key जोड़ें।';
+    if (this.lang === 'hinglish') return 'Gemini TTS voice ke liye kripya AI Key add karein.';
+    return 'Please add your Gemini API key to enable Gemini TTS voice.';
+  }
+
   /**
-   * Plays a playable MP3/WAV Blob through the persistent unlocked HTML5 <audio> element.
+   * Plays a standard Gemini WAV Blob through the persistent unlocked HTML5 <audio> element.
    * Includes an optional lead-in pause so phone/Bluetooth speakers never clip initial words.
    */
   async playBlob(blob, activeSession, { leadInMs = 0 } = {}) {
@@ -1411,7 +1304,6 @@ export class VoiceKundaliAgent {
     const audio = this.ensureAudioElement();
     if (!audio) return 'error';
 
-    // Clean any previous active listener first
     if (this.audioCleanupFn) {
       const prev = this.audioCleanupFn;
       this.audioCleanupFn = null;
@@ -1444,8 +1336,8 @@ export class VoiceKundaliAgent {
         if (settled) return;
         if (watchdog) clearTimeout(watchdog);
         const durMs = Number.isFinite(audio.duration) && audio.duration > 0
-          ? Math.ceil(audio.duration * 1000) + 5000
-          : 25000;
+          ? Math.ceil(audio.duration * 1000) + 6000
+          : 30000;
         watchdog = setTimeout(() => finish('error'), durMs);
       };
 
@@ -1454,8 +1346,7 @@ export class VoiceKundaliAgent {
       audio.addEventListener('error', onError, { once: true });
       audio.addEventListener('loadedmetadata', onMeta, { once: true });
 
-      // Default watchdog before metadata arrives
-      watchdog = setTimeout(() => finish('error'), 25000);
+      watchdog = setTimeout(() => finish('error'), 30000);
 
       try {
         audio.src = url;
@@ -1472,141 +1363,69 @@ export class VoiceKundaliAgent {
   }
 
   /**
-   * Speaks a single chunk with the best available Indian browser voice.
-   * Never hangs — includes a length-scaled safety timer for quirky mobile browsers.
-   */
-  async speakBrowserSingle(text, activeSession, { leadInMs = 0, source = 'backup', backupReason = '', displayText = null } = {}) {
-    if (activeSession !== this.sessionId) return 'aborted';
-    const clean = sanitizeForSpeech(text, this.lang);
-    if (!clean) return 'ended';
-    if (!this.speechSupported) return 'error';
-
-    if (leadInMs > 0) {
-      const ok = await this.waitDelay(leadInMs, activeSession);
-      if (!ok) return 'aborted';
-    }
-
-    const bcp47 = this.lang === 'hi' ? 'hi-IN' : 'en-IN';
-    const voice = this.pickBestVoice(bcp47);
-
-    return new Promise((resolve) => {
-      let settled = false;
-      const maxWait = Math.max(12000, clean.length * 145);
-      const watchdog = setTimeout(() => finish('ended'), maxWait);
-
-      const finish = (outcome) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(watchdog);
-        resolve(outcome);
-      };
-
-      try {
-        window.speechSynthesis.resume?.();
-        const utter = new SpeechSynthesisUtterance(clean);
-        utter.lang = bcp47;
-        if (voice) utter.voice = voice;
-        utter.rate = this.lang === 'hi' ? 0.96 : 0.98;
-        utter.pitch = 0.98;
-
-        utter.onstart = () => {
-          if (activeSession !== this.sessionId) {
-            try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
-            finish('aborted');
-            return;
-          }
-          this.speaking = true;
-          this.onStateChange({ status: 'speaking', source, message: backupReason });
-          if (displayText !== null) this.onTranscript({ agent: displayText });
-        };
-        utter.onend = () => finish('ended');
-        utter.onerror = () => finish('error');
-
-        this.speaking = true;
-        this.onStateChange({ status: 'speaking', source, message: backupReason });
-        if (displayText !== null) this.onTranscript({ agent: displayText });
-        window.speechSynthesis.speak(utter);
-      } catch {
-        finish('error');
-      }
-    });
-  }
-
-  /**
-   * Step 1 of the phone-call flow: ALWAYS speaks the FULL thinking cue to completion
-   * without cutting it off. Uses cached/live real human Gemini voice, or falls back
-   * immediately to Indian browser voice so the user NEVER hears silence!
+   * Step 1: Plays the FULL acknowledgment cue using normal Gemini TTS ONLY.
+   * Returns { outcome: 'ended' | 'error' | 'aborted', error?: Error }.
    */
   async playThinkingCueFull(text, cfg, activeSession) {
     const mode = normalizeVoiceLang(this.lang);
-    const useGemini = Boolean(cfg.apiKey && cfg.ttsVoice !== 'browser');
-
-    if (useGemini) {
-      const cacheKey = this.getCueCacheKey(mode, cfg, text);
-      const cached = cueBlobCache.get(cacheKey);
-      if (cached?.blob) {
-        this.speaking = true;
-        this.onStateChange({ status: 'thinking', message: text });
-        const out = await this.playBlob(cached.blob, activeSession, { leadInMs: 260 });
-        if (out === 'ended' || out === 'aborted') return out;
-      }
-
-      // Fetch real human cue with a brisk 5s timeout so slow networks fall straight to backup voice
-      const cueAbort = new AbortController();
-      this.cueAbort = cueAbort;
-      try {
-        const res = await synthesizeTtsChunk(text, mode, cfg, cueAbort.signal, { timeoutMs: 5000, maxRetries: 0 });
-        if (activeSession !== this.sessionId) return 'aborted';
-        if (res?.blob) {
-          cueBlobCache.set(cacheKey, { blob: res.blob, mimeType: res.mimeType || '' });
-          this.speaking = true;
-          this.onStateChange({ status: 'thinking', message: text });
-          const out = await this.playBlob(res.blob, activeSession, { leadInMs: 260 });
-          if (out === 'ended' || out === 'aborted') return out;
-        }
-      } catch (err) {
-        if (err.name === 'AbortError' || activeSession !== this.sessionId) return 'aborted';
-      } finally {
-        if (this.cueAbort === cueAbort) this.cueAbort = null;
-      }
+    const cacheKey = this.getCueCacheKey(mode, cfg, text);
+    const cached = cueBlobCache.get(cacheKey);
+    if (cached?.blob) {
+      this.speaking = true;
+      this.onStateChange({ status: 'speaking', source: 'gemini-tts', voiceName: cfg.ttsVoice, model: cached.model || '' });
+      const out = await this.playBlob(cached.blob, activeSession, { leadInMs: 260 });
+      return { outcome: out };
     }
 
-    // Guaranteed audible fallback — never stay silent!
-    if (activeSession !== this.sessionId) return 'aborted';
-    return this.speakBrowserSingle(text, activeSession, {
-      leadInMs: 280,
-      source: useGemini ? 'backup' : 'local',
-    });
+    const cueAbort = new AbortController();
+    this.cueAbort = cueAbort;
+    try {
+      const res = await synthesizeTtsChunk(text, mode, cfg, cueAbort.signal, { timeoutMs: 12000, maxRetries: 0 });
+      if (activeSession !== this.sessionId) return { outcome: 'aborted' };
+      if (res?.blob) {
+        cueBlobCache.set(cacheKey, { blob: res.blob, mimeType: 'audio/wav', model: res.model || '' });
+        this.speaking = true;
+        this.onStateChange({ status: 'speaking', source: 'gemini-tts', voiceName: cfg.ttsVoice, model: res.model || '' });
+        const out = await this.playBlob(res.blob, activeSession, { leadInMs: 260 });
+        return { outcome: out };
+      }
+      return { outcome: 'error', error: new Error('Gemini TTS returned empty audio.') };
+    } catch (err) {
+      if (err.name === 'AbortError' || activeSession !== this.sessionId) return { outcome: 'aborted' };
+      return { outcome: 'error', error: err };
+    } finally {
+      if (this.cueAbort === cueAbort) this.cueAbort = null;
+    }
   }
 
   /**
-   * Consumes chunks sequentially like a phone call with 1-ahead low-data prefetch.
-   * Never drops or skips a chunk: if Gemini TTS fails mid-way, seamlessly speaks
-   * every remaining chunk via best Indian browser voice and surfaces a brief note.
+   * Consumes chunks sequentially using normal Gemini TTS ONLY with 1-ahead prefetch.
+   * Zero browser voice fallback — surfaces the exact Gemini TTS error if synthesis/playback fails.
    */
   async playChunkStream({ getChunkAt, waitForMore, isDone, onResetRef }, cfg, activeSession, opts = {}) {
     const {
       firstLeadInMs = 260,
-      source = 'gemini',
       model = '',
       displayText = null,
       prefetchedMap = new Map(),
       ttsAbortCtrl = null,
     } = opts;
 
-    const useGeminiTts = Boolean(cfg.apiKey && cfg.ttsVoice !== 'browser');
+    if (!cfg.apiKey) {
+      this.onStateChange({ status: 'error', message: this.getNoKeyMessage() });
+      return 'error';
+    }
+
     const abortCtrl = ttsAbortCtrl || new AbortController();
     if (!ttsAbortCtrl) this.ttsAbort = abortCtrl;
 
     let idx = 0;
-    let useBackup = !useGeminiTts;
-    let backupReason = '';
     let playedAny = false;
 
     const getOrStartFetch = (chunkIdx, chunkText) => {
-      if (useBackup || !chunkText) return null;
+      if (!chunkText) return null;
       if (prefetchedMap.has(chunkIdx)) return prefetchedMap.get(chunkIdx);
-      const p = synthesizeTtsChunk(chunkText, this.lang, cfg, abortCtrl.signal, { timeoutMs: 10000, maxRetries: 1 })
+      const p = synthesizeTtsChunk(chunkText, this.lang, cfg, abortCtrl.signal, { timeoutMs: 20000, maxRetries: 1 })
         .catch((err) => ({ ok: false, error: err }));
       prefetchedMap.set(chunkIdx, p);
       return p;
@@ -1618,7 +1437,7 @@ export class VoiceKundaliAgent {
         prefetchedMap.clear();
       }
 
-      let chunk = getChunkAt(idx);
+      const chunk = getChunkAt(idx);
       if (!chunk) {
         if (isDone()) break;
         const woke = await waitForMore();
@@ -1627,77 +1446,57 @@ export class VoiceKundaliAgent {
       }
 
       const leadIn = playedAny ? 65 : firstLeadInMs;
-
-      if (!useBackup) {
-        if (!playedAny) {
-          this.onStateChange({
-            status: 'synthesizing',
-            message: this.lang === 'hi'
-              ? `आवाज़ तैयार हो रही है (${cfg.ttsVoice})…`
-              : `Preparing natural voice (${cfg.ttsVoice})…`,
-          });
-        }
-
-        const currentPromise = getOrStartFetch(idx, chunk);
-        const result = await currentPromise;
-        prefetchedMap.delete(idx);
-
-        if (activeSession !== this.sessionId) return 'aborted';
-        if (result?.ok && result.blob) {
-          // Low-data 1-ahead prefetch: start downloading chunk idx+1 while chunk idx plays!
-          const nextChunk = getChunkAt(idx + 1);
-          if (nextChunk) getOrStartFetch(idx + 1, nextChunk);
-
-          this.speaking = true;
-          this.onStateChange({
-            status: 'speaking',
-            source: 'gemini-tts',
-            voiceName: cfg.ttsVoice,
-            model: result.model || model,
-          });
-          if (displayText !== null) this.onTranscript({ agent: displayText });
-
-          const outcome = await this.playBlob(result.blob, activeSession, { leadInMs: leadIn });
-          if (activeSession !== this.sessionId || outcome === 'aborted') return 'aborted';
-
-          if (outcome === 'ended') {
-            playedAny = true;
-            idx += 1;
-            continue;
-          }
-          // Audio element playback failed -> switch to backup voice for THIS chunk + rest
-          useBackup = true;
-          backupReason = this.lang === 'hi' ? 'बैकअप आवाज़' : 'Backup Voice';
-        } else {
-          // Gemini TTS failed/timed out -> switch cleanly to backup voice without dropping text!
-          if (result?.error?.name === 'AbortError' && activeSession !== this.sessionId) return 'aborted';
-          useBackup = true;
-          const rawMsg = String(result?.error?.message || '').replace(/\s+/g, ' ').trim();
-          const shortReason = rawMsg ? rawMsg.slice(0, 42) : '';
-          backupReason = this.lang === 'hi'
-            ? (shortReason ? `बैकअप आवाज़ (${shortReason})` : 'बैकअप आवाज़')
-            : (shortReason ? `Backup Voice (${shortReason})` : 'Backup Voice');
-        }
+      if (!playedAny) {
+        this.onStateChange({
+          status: 'synthesizing',
+          message: this.lang === 'hi'
+            ? `Gemini TTS तैयार हो रहा है (${cfg.ttsVoice})…`
+            : `Generating Gemini TTS (${cfg.ttsVoice})…`,
+        });
       }
 
-      // Backup browser voice speaks THIS chunk and all remaining chunks cleanly!
-      const bOut = await this.speakBrowserSingle(chunk, activeSession, {
-        leadInMs: leadIn,
-        source: useGeminiTts ? 'backup' : source,
-        backupReason: useGeminiTts ? backupReason : '',
-        displayText,
-      });
-      if (activeSession !== this.sessionId || bOut === 'aborted') return 'aborted';
-      playedAny = true;
-      if (bOut === 'error') {
+      const currentPromise = getOrStartFetch(idx, chunk);
+      const result = await currentPromise;
+      prefetchedMap.delete(idx);
+
+      if (activeSession !== this.sessionId) return 'aborted';
+      if (!result?.ok || !result.blob) {
+        if (result?.error?.name === 'AbortError' && activeSession !== this.sessionId) return 'aborted';
+        const reason = String(result?.error?.message || 'Gemini TTS failed').replace(/\s+/g, ' ').trim();
         this.onStateChange({
           status: 'error',
-          message: this.lang === 'hi'
-            ? 'आवाज़ उपलब्ध नहीं — पूरा उत्तर नीचे पढ़ें।'
-            : 'Audio unavailable — read the full consultation below.',
+          message: `Gemini TTS error: ${reason}`,
         });
         return 'error';
       }
+
+      // 1-ahead prefetch: fetch next chunk WAV while current chunk plays!
+      const nextChunk = getChunkAt(idx + 1);
+      if (nextChunk) getOrStartFetch(idx + 1, nextChunk);
+
+      this.speaking = true;
+      this.onStateChange({
+        status: 'speaking',
+        source: 'gemini-tts',
+        voiceName: cfg.ttsVoice,
+        model: result.model || model,
+      });
+      if (displayText !== null) this.onTranscript({ agent: displayText });
+
+      const outcome = await this.playBlob(result.blob, activeSession, { leadInMs: leadIn });
+      if (activeSession !== this.sessionId || outcome === 'aborted') return 'aborted';
+
+      if (outcome !== 'ended') {
+        this.onStateChange({
+          status: 'error',
+          message: this.lang === 'hi'
+            ? 'ऑडियो प्लेबैक ब्राउज़र द्वारा रोक दिया गया — कृपया दुबारा टैप करें।'
+            : 'Audio playback blocked by browser — tap Listen Full to play.',
+        });
+        return 'error';
+      }
+
+      playedAny = true;
       idx += 1;
     }
 
@@ -1705,9 +1504,9 @@ export class VoiceKundaliAgent {
   }
 
   /**
-   * Speaks any complete text string in full with unlocked MP3/WAV Gemini voice + backup voice fallback.
+   * Speaks any complete text string in full using normal Gemini TTS ONLY.
    */
-  async speakFullWithBestVoice(fullText, { house = null, planet = null, chartKey = 'd1', source = 'gemini', model = '' } = {}) {
+  async speakFullWithBestVoice(fullText, { house = null, planet = null, chartKey = 'd1', model = '' } = {}) {
     const activeSession = this.sessionId;
     this.cleanupAudio();
     this.speaking = true;
@@ -1717,8 +1516,13 @@ export class VoiceKundaliAgent {
     }
 
     const cfg = getAIConfig();
-    const chunks = splitIntoSpeechChunks(fullText, 220, 180, this.lang);
+    if (!cfg.apiKey) {
+      this.speaking = false;
+      this.onStateChange({ status: 'error', message: this.getNoKeyMessage() });
+      return;
+    }
 
+    const chunks = splitIntoSpeechChunks(fullText, 280, 200, this.lang);
     const out = await this.playChunkStream(
       {
         getChunkAt: (i) => chunks[i] || null,
@@ -1729,7 +1533,6 @@ export class VoiceKundaliAgent {
       activeSession,
       {
         firstLeadInMs: 280,
-        source,
         model,
         displayText: fullText,
       }
@@ -1746,53 +1549,21 @@ export class VoiceKundaliAgent {
     if (!this.lastFullAnswer) return;
     this.stop();
     this.unlockAudio();
-    this.speakFullWithBestVoice(this.lastFullAnswer, { source: 'gemini' });
+    this.speakFullWithBestVoice(this.lastFullAnswer, {});
   }
 
   async speakSegments(segments) {
     this.stop();
     this.unlockAudio();
     if (!segments || !segments.length) return;
-    const activeSession = this.sessionId;
-    this.speaking = true;
     const fullCombined = segments.map((s) => s.text).join('\n\n');
     this.lastFullAnswer = fullCombined;
 
-    const cfg = getAIConfig();
-    if (cfg.apiKey && cfg.ttsVoice !== 'browser') {
-      await this.speakFullWithBestVoice(fullCombined, {
-        house: segments[0].house ?? null,
-        planet: segments[0].planet ?? null,
-        chartKey: segments[0].chartKey || 'd1',
-        source: 'gemini-tts',
-      });
-      return;
-    }
-
-    if (!this.speechSupported) {
-      this.onTranscript({ agent: fullCombined });
-      this.speaking = false;
-      this.onStateChange({ status: 'idle' });
-      return;
-    }
-
-    for (let i = 0; i < segments.length; i++) {
-      if (activeSession !== this.sessionId) return;
-      const seg = segments[i];
-      this.onTranscript({ agent: seg.text });
-      this.onHighlight({ house: seg.house ?? null, planet: seg.planet ?? null, chartKey: seg.chartKey || 'd1' });
-      const out = await this.speakBrowserSingle(seg.text, activeSession, {
-        leadInMs: i === 0 ? 280 : 120,
-        source: seg.source || 'local',
-      });
-      if (out === 'aborted' || activeSession !== this.sessionId) return;
-      if (out === 'error') break;
-    }
-
-    if (activeSession === this.sessionId) {
-      this.speaking = false;
-      this.onStateChange({ status: 'idle' });
-    }
+    await this.speakFullWithBestVoice(fullCombined, {
+      house: segments[0].house ?? null,
+      planet: segments[0].planet ?? null,
+      chartKey: segments[0].chartKey || 'd1',
+    });
   }
 
   readKundali(chart) {
@@ -1801,12 +1572,11 @@ export class VoiceKundaliAgent {
   }
 
   /**
-   * Exact 3-Step Phone-Call Flow:
-   *   1. Immediately speak the FULL acknowledgment cue ("मैं आपकी कुण्डली देख रहा हूँ, कृपया करके थोड़ा समय दीजिए।")
-   *      to completion — never cut off and never silent!
-   *   2. In parallel, stream the full unlimited LLM answer live on screen and pre-fetch chunk 0 while the cue plays.
-   *   3. After cue finishes (+250 ms breath pause), narrate 100% of all chunks sequentially in low-data MP3/WAV
-   *      with 1-ahead prefetch — and instant backup browser voice if Gemini TTS fails mid-call!
+   * Pure Gemini TTS 3-Step Phone-Call Flow:
+   *   1. Speak the FULL acknowledgment cue via normal Gemini TTS.
+   *   2. In parallel, stream the full unlimited LLM answer live on screen and pre-fetch chunk 0.
+   *   3. After cue finishes (+250 ms pause), narrate 100% of all chunks sequentially via normal Gemini TTS.
+   *   (Zero browser voice fallback; exact Gemini TTS error shown if anything fails.)
    */
   async askText(query, chart) {
     const clean = (query || '').trim();
@@ -1822,13 +1592,12 @@ export class VoiceKundaliAgent {
       this.onStateChange({ status: 'thinking', message: cue });
       this.onTranscript({ user: clean, agent: cue });
 
-      // Step 1: Start FULL cue playback (never cut off!)
+      // Step 1: Full acknowledgment cue via normal Gemini TTS
       const cuePromise = this.playThinkingCueFull(cue, aiCfg, currentSession);
 
       // Step 2: Stream FULL unlimited LLM answer in parallel
       const abortCtrl = new AbortController();
       this.ttsAbort = abortCtrl;
-      const useGeminiTts = Boolean(aiCfg.ttsVoice !== 'browser');
 
       const pendingChunks = [];
       const prefetchedMap = new Map();
@@ -1865,9 +1634,9 @@ export class VoiceKundaliAgent {
           if (currentSession !== this.sessionId || !sentence) return;
           const idx = pendingChunks.length;
           pendingChunks.push(sentence);
-          // Pre-fetch ONLY chunk 0 while the cue plays so poor/medium net stays fast and chunk 0 hits 0ms!
-          if (useGeminiTts && idx === 0 && !prefetchedMap.has(0)) {
-            const p0 = synthesizeTtsChunk(sentence, this.lang, aiCfg, abortCtrl.signal, { timeoutMs: 10000, maxRetries: 1 })
+          // Pre-fetch chunk 0 while the cue plays so it starts immediately after the cue!
+          if (idx === 0 && !prefetchedMap.has(0)) {
+            const p0 = synthesizeTtsChunk(sentence, this.lang, aiCfg, abortCtrl.signal, { timeoutMs: 20000, maxRetries: 1 })
               .catch((err) => ({ ok: false, error: err }));
             prefetchedMap.set(0, p0);
           }
@@ -1895,20 +1664,26 @@ export class VoiceKundaliAgent {
           return { error: err };
         });
 
-      // Wait for FULL cue to finish before starting answer narration
-      const cueOut = await cuePromise;
-      if (cueOut === 'aborted' || currentSession !== this.sessionId) return;
+      const cueRes = await cuePromise;
+      if (cueRes.outcome === 'aborted' || currentSession !== this.sessionId) return;
+
+      // Surface cue TTS error clearly without aborting the text consultation
+      if (cueRes.outcome === 'error' && cueRes.error) {
+        this.onStateChange({
+          status: 'error',
+          message: `Gemini TTS error: ${cueRes.error.message}`,
+        });
+      }
 
       // Natural 250ms phone-call breath pause between cue and answer
       const pausedOk = await this.waitDelay(250, currentSession);
       if (!pausedOk) return;
 
-      // If no text arrived yet while LLM is still working, show clear waiting status
-      if (!pendingChunks.length && !streamDone) {
+      if (!pendingChunks.length && !streamDone && cueRes.outcome === 'ended') {
         this.onStateChange({ status: 'thinking', message: cue });
       }
 
-      // Step 3: Stream/play ALL answer chunks in strict order (no chunk limit!)
+      // Step 3: Play ALL answer chunks in strict order via normal Gemini TTS ONLY
       const playOut = await this.playChunkStream(
         {
           getChunkAt: (i) => pendingChunks[i] || null,
@@ -1924,8 +1699,7 @@ export class VoiceKundaliAgent {
         aiCfg,
         currentSession,
         {
-          firstLeadInMs: 100,
-          source: 'gemini',
+          firstLeadInMs: cueRes.outcome === 'ended' ? 100 : 280,
           prefetchedMap,
           ttsAbortCtrl: abortCtrl,
         }
@@ -1934,24 +1708,15 @@ export class VoiceKundaliAgent {
       const llmRes = await llmPromise;
       if (currentSession !== this.sessionId) return;
 
-      // Handle LLM errors cleanly (never leave user in silence!)
       if (streamErrored && llmRes?.error) {
         const notice = this.lang === 'hi'
           ? `[AI त्रुटि: ${llmRes.error.message}]`
           : `[AI unavailable: ${llmRes.error.message}]`;
         if (!streamedText) {
           const localRes = answerVoiceQuestion(clean, chart, this.lang);
-          if (localRes.isFullReading) {
-            await this.speakSegments(localRes.segments);
-          } else {
-            this.lastFullAnswer = localRes.text;
-            await this.speakFullWithBestVoice(localRes.text, {
-              house: localRes.house,
-              planet: localRes.planet,
-              chartKey: localRes.chartKey,
-              source: 'local',
-            });
-          }
+          const localText = localRes.isFullReading ? localRes.segments.map((s) => s.text).join('\n\n') : localRes.text;
+          this.lastFullAnswer = localText;
+          this.onTranscript({ agent: localText });
         }
         this.onStateChange({ status: 'error', message: notice });
         return;
@@ -1963,20 +1728,15 @@ export class VoiceKundaliAgent {
       return;
     }
 
-    // No API key: instant full deterministic response
-    this.onTranscript({ user: clean, agent: '' });
+    // No API key: render deterministic local text answer + explain Gemini TTS requires API key
     const res = answerVoiceQuestion(clean, chart, this.lang);
-    if (res.isFullReading) {
-      await this.speakSegments(res.segments);
-    } else {
-      this.lastFullAnswer = res.text;
-      await this.speakFullWithBestVoice(res.text, {
-        house: res.house,
-        planet: res.planet,
-        chartKey: res.chartKey,
-        source: 'local',
-      });
+    const fullText = res.isFullReading ? res.segments.map((s) => s.text).join('\n\n') : res.text;
+    this.lastFullAnswer = fullText;
+    this.onTranscript({ user: clean, agent: fullText });
+    if (res.house !== null || res.planet !== null) {
+      this.onHighlight({ house: res.house, planet: res.planet, chartKey: res.chartKey || 'd1' });
     }
+    this.onStateChange({ status: 'error', message: this.getNoKeyMessage() });
   }
 
   startListening(chart) {

@@ -252,7 +252,7 @@
         <button class="btn btn-sm btn-ghost" id="closeAiModal" type="button" aria-label="Close">✕</button>
       </div>
       <p class="modal-note" id="aiModalNote">
-        Your Gemini API key is saved <strong>only in this browser</strong> (localStorage) — never committed to GitHub or sent anywhere except Google's Gemini API directly. Supports <code>AQ.</code> and <code>AIza</code> keys via <code>x-goog-api-key</code>, plus natural human Gemini Neural Voices (with automatic browser voice fallback).
+        Your Gemini API key is saved <strong>only in this browser</strong> (localStorage) — never committed to GitHub or sent anywhere except Google's Gemini API directly. Supports <code>AQ.</code> and <code>AIza</code> keys via <code>x-goog-api-key</code>, using standard <strong>Gemini Neural TTS</strong> (24 kHz WAV).
       </p>
       <div class="ai-form-fields">
         <div class="field">
@@ -264,12 +264,8 @@
           <select id="aiModelSelect"></select>
         </div>
         <div class="field">
-          <label for="aiVoiceSelect">Voice Style (Human Audio)</label>
+          <label for="aiVoiceSelect">Gemini TTS Voice</label>
           <select id="aiVoiceSelect"></select>
-        </div>
-        <div class="field">
-          <label for="aiQualitySelect">Audio Quality &amp; Internet Saver</label>
-          <select id="aiQualitySelect"></select>
         </div>
         <div class="ai-test-status" id="aiTestStatus" hidden></div>
         <div class="ai-modal-actions">
