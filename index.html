@@ -252,26 +252,27 @@
         <button class="btn btn-sm btn-ghost" id="closeAiModal" type="button" aria-label="Close">✕</button>
       </div>
       <p class="modal-note" id="aiModalNote">
-        Your Gemini API key is saved <strong>only in this browser</strong> (localStorage) — never committed to GitHub or sent anywhere except Google's Gemini API directly. Supports <code>AQ.</code> and <code>AIza</code> keys via <code>x-goog-api-key</code>, using real-time streaming <strong>Gemini Neural TTS</strong> (24 kHz PCM).
+        Voice runs <strong>100% locally in your browser</strong> (Hindi, Hinglish &amp; English neural voices · ~60 MB one-time download cached offline · <strong>zero Gemini TTS</strong> &amp; zero API key needed for voice). Add a Gemini API key below only if you want detailed AI text consultations.
       </p>
       <div class="ai-form-fields">
         <div class="field">
-          <label for="aiKeyInput">Gemini API Key</label>
+          <label for="aiVoiceSelect">Local Neural Voice (Offline after 1st download)</label>
+          <select id="aiVoiceSelect"></select>
+        </div>
+        <div class="field">
+          <label for="aiKeyInput">Gemini API Key (Optional · Text answers only)</label>
           <input id="aiKeyInput" type="password" placeholder="Paste your Gemini API key…" autocomplete="off" />
         </div>
         <div class="field">
-          <label for="aiModelSelect">Model</label>
+          <label for="aiModelSelect">Text AI Model</label>
           <select id="aiModelSelect"></select>
-        </div>
-        <div class="field">
-          <label for="aiVoiceSelect">Gemini TTS Voice</label>
-          <select id="aiVoiceSelect"></select>
         </div>
         <div class="ai-test-status" id="aiTestStatus" hidden></div>
         <div class="ai-modal-actions">
           <button type="button" class="btn btn-sm" id="aiTestBtn">Test Key</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="aiClearVoiceBtn">Clear Voice Cache</button>
           <button type="button" class="btn btn-sm btn-ghost" id="aiClearBtn">Remove Key</button>
-          <button type="button" class="btn btn-sm btn-primary" id="aiSaveBtn">Save Key</button>
+          <button type="button" class="btn btn-sm btn-primary" id="aiSaveBtn">Save</button>
         </div>
       </div>
     </div>

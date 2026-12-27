@@ -40,6 +40,7 @@ import {
   getAIConfig,
   saveAIConfig,
   clearAIConfig,
+  clearLocalTtsCache,
   testGeminiKey,
 } from './engine/astroVoiceAgent.js';
 
@@ -604,8 +605,8 @@ const voiceAgent = new VoiceKundaliAgent({
         : 'Preparing natural voice…');
     } else if (status === 'speaking') {
       const base = t('voiceSpeaking');
-      if (source === 'gemini-tts') {
-        statusEl.textContent = voiceName ? `${base} (${voiceName})` : `${base} (Gemini TTS)`;
+      if (source === 'local-tts') {
+        statusEl.textContent = voiceName ? `${base} (${voiceName})` : `${base} (Local Voice)`;
       } else if (source === 'gemini') {
         statusEl.textContent = `${base} (AI)`;
       } else {
@@ -1713,14 +1714,21 @@ function init() {
     saveAIConfig({ apiKey: key, model, ttsVoice });
     updateAiBadge();
     aiModal.hidden = true;
-    if (key) voiceAgent.warmUpThinkingCue();
-    showToast(key ? `AI enabled (${model} · Gemini TTS ${ttsVoice})` : 'Using local chart engine');
+    voiceAgent.warmUpThinkingCue();
+    const vShort = ttsVoice === 'auto' ? 'Auto' : (ttsVoice.split('-')[1] || ttsVoice);
+    showToast(key ? `Saved (${model} · Local Voice: ${vShort})` : `Saved Local Voice: ${vShort}`);
+  });
+
+  document.getElementById('aiClearVoiceBtn')?.addEventListener('click', async () => {
+    voiceAgent.stop();
+    await clearLocalTtsCache();
+    setAiTestMsg('Cleared cached local voice models from browser storage.', true);
+    showToast('Cleared cached voice models');
   });
 
   document.getElementById('aiClearBtn')?.addEventListener('click', () => {
     clearAIConfig();
     if (aiKeyInput) aiKeyInput.value = '';
-    if (aiVoiceSelect) aiVoiceSelect.value = DEFAULT_TTS_VOICE;
     if (aiTestStatus) aiTestStatus.hidden = true;
     updateAiBadge();
     showToast('Removed saved API key from browser');
