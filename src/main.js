@@ -608,6 +608,8 @@ const voiceAgent = new VoiceKundaliAgent({
       const base = t('voiceSpeaking');
       if (source === 'gemini-tts') {
         statusEl.textContent = voiceName ? `${base} (${voiceName})` : `${base} (AI Voice)`;
+      } else if (source === 'backup') {
+        statusEl.textContent = message ? `${base} · ${message}` : `${base} (Backup Voice)`;
       } else if (source === 'gemini') {
         statusEl.textContent = `${base} (AI)`;
       } else {
@@ -1723,7 +1725,7 @@ function init() {
     updateAiBadge();
     aiModal.hidden = true;
     if (key) voiceAgent.warmUpThinkingCue();
-    const qLabel = audioQuality === 'low' ? 'Low Data' : 'HD';
+    const qLabel = audioQuality === 'ultralow' ? 'Ultra Low' : audioQuality === 'low' ? 'Low Data' : 'HD';
     showToast(key ? `AI enabled (${model} · ${ttsVoice} · ${qLabel})` : 'Using local chart engine');
   });
 
