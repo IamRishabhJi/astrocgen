@@ -830,7 +830,7 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
     '   - Marriage / Career Check (D9 for marriage/life direction, D10 for career whenever relevant)',
     '   - Current Time & Next Few Months (exact active Dasha/Antardasha dates relative to todayDate and what changes next)',
     '   - Simple Practical Advice & Easy Remedies (realistic day-to-day advice + gentle simple traditional upay — NEVER scare the user or push costly gemstones)',
-    '4. Target length: 180 to 270 words — clear, friendly, thorough, and written in smooth spoken sentences because the ENTIRE answer will be read aloud word-for-word.',
+    '4. NO WORD LIMIT: Give as complete, thorough, and natural an explanation as the question genuinely deserves — never cut short or rush! Write in smooth, easy spoken sentences because the ENTIRE answer will be narrated aloud word-for-word from start to finish.',
     langRule,
     '5. OUTPUT FORMAT: Write ONLY the plain-text consultation first. On the very last line, append exactly one metadata tag in this form:',
     '[[META:{"house":10,"planet":"Saturn","chartKey":"d1"}]]',
@@ -854,42 +854,57 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
     { role: 'user', parts: [{ text: `Question: ${query}` }] },
   ];
 
+  // No maxOutputTokens cap so Gemini uses its natural maximum without artificial truncation.
   const bodyObj = {
     systemInstruction: { parts: [{ text: systemPrompt }] },
     contents,
     generationConfig: {
       temperature: 0.55,
-      maxOutputTokens: 1600,
     },
   };
 
-  // Track completed sentences for overlapped real-time TTS synthesis!
+  // Track completed sentences for overlapped real-time TTS synthesis — zero chunk limit!
   let emittedOffset = 0;
   let sentenceCount = 0;
   const flushSentences = (visibleText, isFinal = false) => {
-    const remaining = visibleText.slice(emittedOffset);
-    if (!remaining.trim()) return;
     if (isFinal) {
-      emittedOffset = visibleText.length;
-      onSentenceReady?.(remaining.trim(), sentenceCount++, true);
+      const remaining = visibleText.slice(emittedOffset);
+      if (remaining.trim()) {
+        emittedOffset = visibleText.length;
+        // Split very long final tail into safe ~380-char segments so TTS never truncates
+        const tailChunks = splitIntoSpeechChunks(remaining.trim(), 380, sentenceCount === 0 ? 180 : 380, mode);
+        for (const chunk of tailChunks) {
+          onSentenceReady?.(chunk, sentenceCount++, true);
+        }
+      }
       return;
     }
-    // First chunk fires fast (at first sentence end >= 45 chars, or 180 chars safety);
-    // subsequent chunks batch cleanly (~220-340 chars) for super natural prosody and fewer HTTP calls!
-    const minLen = sentenceCount === 0 ? 45 : 220;
-    if (remaining.length < minLen) return;
-    const match = remaining.match(/^([\s\S]*?[.।!?](?:\s+|$))/);
-    if (match && match[1].trim().length >= minLen) {
-      const piece = match[1].trim();
-      emittedOffset += match[1].length;
-      onSentenceReady?.(piece, sentenceCount++, false);
-    } else if (remaining.length >= (sentenceCount === 0 ? 180 : 380)) {
-      const cut = remaining.lastIndexOf(' ', sentenceCount === 0 ? 160 : 340);
-      if (cut > 30) {
-        const piece = remaining.slice(0, cut).trim();
-        emittedOffset += cut;
+
+    // Drain every completed chunk in this delta (no backlog, zero dropped sentences)
+    while (true) {
+      const remaining = visibleText.slice(emittedOffset);
+      const minLen = sentenceCount === 0 ? 45 : 220;
+      const hardMax = sentenceCount === 0 ? 180 : 360;
+      if (remaining.length < minLen) break;
+
+      const match = remaining.match(/^([\s\S]*?[.।!?](?:\s+|$))/);
+      if (match && match[1].trim().length >= minLen && match[1].length <= 380) {
+        const piece = match[1].trim();
+        emittedOffset += match[1].length;
         onSentenceReady?.(piece, sentenceCount++, false);
+        continue;
       }
+      if (remaining.length >= hardMax) {
+        const cut = remaining.lastIndexOf(' ', hardMax - 20);
+        const splitAt = cut > 30 ? cut : hardMax;
+        const piece = remaining.slice(0, splitAt).trim();
+        if (piece) {
+          emittedOffset += splitAt;
+          onSentenceReady?.(piece, sentenceCount++, false);
+          continue;
+        }
+      }
+      break;
     }
   };
 
@@ -900,7 +915,12 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
 
   for (const model of candidates) {
     const localAbort = new AbortController();
-    const timer = setTimeout(() => localAbort.abort(), 22000);
+    // Idle timeout resets on every streamed chunk so long unlimited answers never time out mid-way
+    let idleTimer = setTimeout(() => localAbort.abort(), 30000);
+    const bumpIdle = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => localAbort.abort(), 30000);
+    };
     const onParentAbort = () => localAbort.abort();
     signal?.addEventListener('abort', onParentAbort, { once: true });
 
@@ -909,6 +929,7 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
 
     try {
       fullRaw = await fetchGeminiStream(model, cfg.apiKey, bodyObj, localAbort.signal, (rawSoFar) => {
+        bumpIdle();
         const visible = stripMetaMarker(rawSoFar);
         onDelta?.(visible);
         if (!rawSoFar.includes('[[META:')) flushSentences(visible, false);
@@ -921,7 +942,7 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
       const retryable = !lastErr.status || [404, 429, 500, 503, 504].includes(lastErr.status);
       if (!retryable) throw lastErr;
     } finally {
-      clearTimeout(timer);
+      clearTimeout(idleTimer);
       signal?.removeEventListener('abort', onParentAbort);
     }
   }
@@ -1548,8 +1569,8 @@ export class VoiceKundaliAgent {
 
       const ctx = this.audioCtx;
       if (ctx) {
-        // Real-time SSE streaming straight into Web Audio!
-        const chunks = splitIntoSpeechChunks(fullText, 550, 180, this.lang);
+        // Real-time SSE streaming straight into Web Audio — unlimited chunks, each safely <= 380 chars!
+        const chunks = splitIntoSpeechChunks(fullText, 380, 180, this.lang);
         const player = new PcmStreamPlayer(ctx, 24000);
         this.pcmPlayer = player;
         let startedAny = false;
