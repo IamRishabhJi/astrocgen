@@ -112,8 +112,8 @@ export function renderNorthIndianChart(chartObj, chartData, chartKey, options = 
       : (items.length === 1 ? 1 : 2);
     const actualCols = Math.max(1, Math.min(cols, items.length));
     const rows = Math.ceil(items.length / actualCols);
-    const colGap = isNarrow ? 34 : (showDegrees && chartKey === 'd1' ? 58 : 42);
-    const rowGap = isNarrow ? (showDegrees && chartKey === 'd1' ? 16 : 18) : 21;
+    const colGap = isNarrow ? 38 : (showDegrees && chartKey === 'd1' ? 60 : 46);
+    const rowGap = isNarrow ? (showDegrees && chartKey === 'd1' ? 20 : 21) : 24;
     const fontSize = isNarrow ? (items.length > 3 ? 11.5 : 13) : (showDegrees && chartKey === 'd1' ? 12 : 14);
     const startY = pos.cy - ((rows - 1) * rowGap) / 2;
 
@@ -128,19 +128,21 @@ export function renderNorthIndianChart(chartObj, chartData, chartKey, options = 
       const isSelected = selectedPlanet === item.name;
       const isLagna = item.name === 'Lagna';
       const fillClass = isSelected ? 'k-planet-selected' : isLagna ? 'k-planet-lagna' : 'k-planet-text';
-      const pillW = showDegrees && chartKey === 'd1' ? 52 : 38;
+      const maxPillW = actualCols > 1 ? colGap - 4 : (showDegrees && chartKey === 'd1' ? 58 : 44);
+      const pillW = Math.min(showDegrees && chartKey === 'd1' ? 56 : 42, maxPillW);
+      const pillH = Math.min(22, Math.max(17, rowGap - 2));
 
       planetSvg += `
-        <g class="k-planet-node ${isSelected ? 'is-selected' : ''}" data-planet="${item.name}" tabindex="0" role="button" aria-label="${escapeXml(item.title)}">
+        <g class="k-planet-node ${isSelected ? 'is-selected' : ''}" data-planet="${item.name}" tabindex="0" role="button" aria-pressed="${isSelected ? 'true' : 'false'}" aria-label="${escapeXml(item.title)}">
           <title>${escapeXml(item.title)}</title>
-          <rect x="${x - pillW / 2}" y="${y - 11}" width="${pillW}" height="22" rx="4" class="k-highlight-pill" />
+          <rect x="${x - pillW / 2}" y="${y - pillH / 2}" width="${pillW}" height="${pillH}" rx="6" class="k-highlight-pill" />
           <text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" class="${fillClass} ${lang === 'hi' ? 'k-devanagari' : ''}" font-size="${fontSize}">${escapeXml(item.text)}</text>
         </g>`;
     });
 
     houseNodes += `
       <g class="k-house-group ${hasHighlight ? 'is-active-house' : ''} ${isVoiceHouse ? 'is-voice-active' : ''}" data-house="${h}" data-sign="${signNum}">
-        <text x="${pos.sx}" y="${pos.sy}" text-anchor="middle" dominant-baseline="central" class="k-sign-num" aria-label="House ${h}, ${escapeXml(lang === 'hi' ? signInfo.hi : signInfo.full)}">
+        <text x="${pos.sx}" y="${pos.sy}" text-anchor="middle" dominant-baseline="central" class="k-sign-num" pointer-events="none" aria-label="House ${h}, ${escapeXml(lang === 'hi' ? signInfo.hi : signInfo.full)}">
           <title>House ${h} · ${escapeXml(signInfo.hi)} (${escapeXml(signInfo.full)})</title>${signNum}
         </text>
         ${planetSvg}
@@ -149,14 +151,14 @@ export function renderNorthIndianChart(chartObj, chartData, chartKey, options = 
 
   return `
     <svg viewBox="0 0 420 420" class="kundali-svg" data-chart-key="${escapeXml(chartKey)}" role="img" aria-label="${escapeXml(title)} ${escapeXml(subtitle)} North Indian Vedic Kundali">
-      <rect x="6" y="6" width="408" height="408" rx="4" class="k-outer-rim" />
-      <rect x="12" y="12" width="396" height="396" class="k-bg" />
-      <g class="k-house-polys">${housePolys}</g>
-      <rect x="12" y="12" width="396" height="396" class="k-frame" />
-      <polygon points="210,12 408,210 210,408 12,210" class="k-inner-diamond" />
-      <line x1="12" y1="12" x2="408" y2="408" class="k-line" />
-      <line x1="408" y1="12" x2="12" y2="408" class="k-line" />
-      <path d="M201,21 L210,12 L219,21" class="k-lagna-apex" />
+      <rect x="6" y="6" width="408" height="408" rx="4" class="k-outer-rim" pointer-events="none" />
+      <rect x="12" y="12" width="396" height="396" class="k-bg" pointer-events="none" />
+      <g class="k-house-polys" pointer-events="none">${housePolys}</g>
+      <rect x="12" y="12" width="396" height="396" class="k-frame" pointer-events="none" />
+      <polygon points="210,12 408,210 210,408 12,210" class="k-inner-diamond" pointer-events="none" />
+      <line x1="12" y1="12" x2="408" y2="408" class="k-line" pointer-events="none" />
+      <line x1="408" y1="12" x2="12" y2="408" class="k-line" pointer-events="none" />
+      <path d="M201,21 L210,12 L219,21" class="k-lagna-apex" pointer-events="none" />
       ${houseNodes}
     </svg>`;
 }

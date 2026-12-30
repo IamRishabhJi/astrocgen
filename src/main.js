@@ -164,6 +164,23 @@ const I18N = {
     chatEmptySub: 'Instant replies in Hindi & English · Works offline with the one-time local voice pack.',
     voiceYou: 'You',
     voiceAgent: 'Acharya Astrocgen',
+    headerTalkLabel: 'Talk to Astrologer',
+    thsTitle: 'TALK TO ASTROLOGER',
+    thsSubtitle: 'Consult Live 24/7 in English & Hindi · Free Local Voice & Instant Kundali Answers',
+    thsName: 'Acharya Astrocgen',
+    thsMetaSpec: 'Vedic, Kundali & Dasha',
+    thsMetaExp: 'Lahiri Jyotish Expert',
+    thsMetaPriceHtml: '<strong>Free</strong> · 100% Private',
+    thsMetaLang: 'English, Hindi',
+    thsRatingCount: '(24/7 Live · Instant AI Guidance)',
+    heroCallLabel: 'Call Astrologer',
+    heroChatLabel: 'Chat with Astrologer',
+    thsFooterPill: 'Talk to Astrologer · Chat with Astrologer Live Now',
+    backToKundaliLabel: 'Back to Kundali',
+    editBirthFromTalkBtn: 'Change',
+    talkChartTitle: 'Live D1 Kundali',
+    openFullChartsBtn: 'Full Charts →',
+    talkChartHint: 'Houses glow live as Acharya discusses your chart.',
     quickQ: [
       'Tell me about my personality in simple words',
       'How is my career & job growth?',
@@ -285,6 +302,23 @@ const I18N = {
     chatEmptySub: 'हिंदी व अंग्रेज़ी में तुरंत जवाब · एक बार डाउनलोड के बाद ऑफलाइन आवाज़।',
     voiceYou: 'आप',
     voiceAgent: 'आचार्य Astrocgen',
+    headerTalkLabel: 'आचार्य से बात करें',
+    thsTitle: 'आचार्य से बात करें',
+    thsSubtitle: '24/7 लाइव परामर्श हिंदी व अंग्रेज़ी में · नि:शुल्क लोकल आवाज़ व तुरंत कुण्डली उत्तर',
+    thsName: 'आचार्य Astrocgen',
+    thsMetaSpec: 'वैदिक, कुण्डली व दशा',
+    thsMetaExp: 'लाहिड़ी ज्योतिष विशेषज्ञ',
+    thsMetaPriceHtml: '<strong>नि:शुल्क</strong> · 100% सुरक्षित',
+    thsMetaLang: 'अंग्रेज़ी, हिंदी',
+    thsRatingCount: '(24/7 लाइव · तुरंत AI मार्गदर्शन)',
+    heroCallLabel: 'कॉल पर बात करें',
+    heroChatLabel: 'चैट पर बात करें',
+    thsFooterPill: 'आचार्य से बात करें · अभी लाइव चैट व कॉल उपलब्ध',
+    backToKundaliLabel: 'कुण्डली पर वापस',
+    editBirthFromTalkBtn: 'बदलें',
+    talkChartTitle: 'लाइव D1 कुण्डली',
+    openFullChartsBtn: 'सभी चक्र →',
+    talkChartHint: 'आचार्य के उत्तर के समय संबंधित भाव लाइव चमकेंगे।',
     quickQ: [
       'मेरा स्वभाव और लाइफ कैसी है? आसान शब्दों में बताएं',
       'करियर और नौकरी कैसी रहेगी?',
@@ -300,6 +334,7 @@ const STORAGE_KEY_VOICE_LANG = 'astrocgen_voice_lang_v1';
 const STORAGE_KEY_AUTO_SPEAK = 'astrocgen_auto_speak_v1';
 
 const state = {
+  activePage: 'kundali',
   lang: 'en',
   voiceLang: 'en',
   astroMode: 'chat',
@@ -483,21 +518,152 @@ function applyLanguage(lang, syncVoice = true) {
     csFeature2: 'csFeature2',
     chatEmptyTitle: 'chatEmptyTitle',
     chatEmptySub: 'chatEmptySub',
+    headerTalkLabel: 'headerTalkLabel',
+    thsTitle: 'thsTitle',
+    thsSubtitle: 'thsSubtitle',
+    thsName: 'thsName',
+    thsMetaSpec: 'thsMetaSpec',
+    thsMetaExp: 'thsMetaExp',
+    thsMetaLang: 'thsMetaLang',
+    thsRatingCount: 'thsRatingCount',
+    heroCallLabel: 'heroCallLabel',
+    heroChatLabel: 'heroChatLabel',
+    thsFooterPill: 'thsFooterPill',
+    backToKundaliLabel: 'backToKundaliLabel',
+    editBirthFromTalkBtn: 'editBirthFromTalkBtn',
+    talkChartTitle: 'talkChartTitle',
+    openFullChartsBtn: 'openFullChartsBtn',
+    talkChartHint: 'talkChartHint',
   };
   for (const [id, key] of Object.entries(mapText)) {
     const el = document.getElementById(id);
     if (el) el.textContent = t(key);
   }
+  const priceEl = document.getElementById('thsMetaPrice');
+  if (priceEl) priceEl.innerHTML = t('thsMetaPriceHtml');
 
   if (syncVoice) applyVoiceLanguage(state.lang);
   else applyVoiceLanguage(state.voiceLang, { resetCard: false });
 
   updatePlaceHint();
+  if (state.chatMessages.length) {
+    renderChatThread({ scrollToBottom: false });
+  }
   if (state.chart) {
     updateSummaryBanner(state.chart);
     updateSummaryStrip(state.chart);
     updateCallStudioBadge(state.chart);
+    updateTalkPageChartInfo(state.chart);
+    renderLiveTalkChart(state.chart);
     renderActiveTab();
+  }
+}
+
+// ==================== Dedicated Page Navigation & Live Talk Chart ====================
+function updateTalkPageChartInfo(chart) {
+  const el = document.getElementById('talkPageChartInfo');
+  if (!el || !chart) return;
+  const name = chart.profile?.name || 'Kundali';
+  const lag = sShort(chart.lagna.sign);
+  const moon = sShort(chart.planets.Moon.sign);
+  el.textContent = state.lang === 'hi'
+    ? `${name} · ${lag} लग्न · ${moon} राशि`
+    : `${name} · ${lag} Lagna · ${moon} Moon`;
+}
+
+function updateTalkChartHintText() {
+  const el = document.getElementById('talkChartHint');
+  if (!el) return;
+  const sel = state.selectedPlanet;
+  if (!sel || !state.chart) {
+    el.textContent = t('talkChartHint');
+    return;
+  }
+  const info = sel === 'Lagna' ? state.chart.lagna : state.chart.planets[sel];
+  if (!info) {
+    el.textContent = t('talkChartHint');
+    return;
+  }
+  el.textContent = state.lang === 'hi'
+    ? `${pName(sel)}: भाव ${info.house} · ${sShort(info.sign)} ${info.formattedDeg}`
+    : `${pName(sel)}: H${info.house} · ${sShort(info.sign)} ${info.formattedDeg}`;
+}
+
+function renderLiveTalkChart(chart) {
+  const wrap = document.getElementById('astroLiveChartWrap');
+  if (!wrap || !chart) return;
+  const vh = state.voiceHighlight;
+  const selected = state.selectedPlanet || vh.planet || null;
+  wrap.innerHTML = renderNorthIndianChart(chart.charts.d1, chart, 'd1', {
+    title: 'D1',
+    subtitle: t('d1Title'),
+    selectedPlanet: selected,
+    highlightedHouse: vh.chartKey === 'd1' ? vh.house : null,
+    showDegrees: false,
+    lang: state.lang,
+  });
+  wrap.querySelectorAll('.k-planet-node').forEach((node) => {
+    const handler = () => {
+      const name = node.getAttribute('data-planet');
+      state.voiceHighlight = { house: null, planet: null, chartKey: 'd1' };
+      state.selectedPlanet = state.selectedPlanet === name ? null : name;
+      renderLiveTalkChart(state.chart);
+      updateTalkChartHintText();
+      renderActiveTab();
+    };
+    node.addEventListener('click', handler);
+    node.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handler();
+      }
+    });
+  });
+  updateTalkChartHintText();
+}
+
+function openAstrologerPage(mode = 'chat', { updateHash = true } = {}) {
+  state.activePage = 'talk';
+  const kPage = document.getElementById('kundaliPage');
+  const aPage = document.getElementById('astrologerPage');
+  if (kPage) kPage.hidden = true;
+  if (aPage) aPage.hidden = false;
+
+  switchAstroMode(mode);
+  if (state.chart) {
+    updateCallStudioBadge(state.chart);
+    updateTalkPageChartInfo(state.chart);
+    renderLiveTalkChart(state.chart);
+  }
+  refreshVoicePackUi();
+
+  if (updateHash && window.location.hash !== '#talk') {
+    window.history.pushState(null, '', '#talk');
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function openKundaliPage({ focusForm = false, scrollToCharts = false, updateHash = true } = {}) {
+  state.activePage = 'kundali';
+  const kPage = document.getElementById('kundaliPage');
+  const aPage = document.getElementById('astrologerPage');
+  if (kPage) kPage.hidden = false;
+  if (aPage) aPage.hidden = true;
+
+  if (state.chart) {
+    renderActiveTab();
+  }
+  if (updateHash && window.location.hash === '#talk') {
+    window.history.pushState(null, '', '#kundali');
+  }
+  if (focusForm) {
+    document.querySelector('.birth-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => document.getElementById('inputName')?.focus(), 220);
+  } else if (scrollToCharts) {
+    ensureChartsTabVisible();
+    document.getElementById('workspaceContent')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 }
 
@@ -658,23 +824,31 @@ function ensureChartsTabVisible() {
 
 function applyVoiceHighlight({ house = null, planet = null, chartKey = 'd1' } = {}) {
   state.voiceHighlight = { house, planet, chartKey };
+  const targetChartKey = chartKey || 'd1';
 
   // Update SVG polygons & planet pills in-place so speech synthesis is never interrupted
   document.querySelectorAll('.kundali-svg').forEach((svg) => {
     const key = svg.getAttribute('data-chart-key');
-    const highlightThisHouse = house && key === (chartKey || 'd1');
+    const highlightThisHouse = Boolean(house && key === targetChartKey);
+    const activePlanet = planet || state.selectedPlanet || null;
+
     svg.querySelectorAll('[data-house-poly]').forEach((poly) => {
       const h = Number(poly.getAttribute('data-house-poly'));
       poly.classList.toggle('is-voice-active', Boolean(highlightThisHouse && h === house));
     });
     svg.querySelectorAll('.k-house-group').forEach((grp) => {
       const h = Number(grp.getAttribute('data-house'));
+      const hasSelectedInHouse = Boolean(
+        activePlanet && grp.querySelector(`.k-planet-node[data-planet="${activePlanet}"]`)
+      );
       grp.classList.toggle('is-voice-active', Boolean(highlightThisHouse && h === house));
+      grp.classList.toggle('is-active-house', hasSelectedInHouse);
     });
     svg.querySelectorAll('.k-planet-node').forEach((node) => {
       const name = node.getAttribute('data-planet');
-      const active = Boolean(planet && name === planet) || (!planet && state.selectedPlanet === name);
+      const active = Boolean(activePlanet && name === activePlanet);
       node.classList.toggle('is-selected', active);
+      node.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
   });
 
@@ -851,9 +1025,9 @@ function renderChatThread({ scrollToBottom = true } = {}) {
       const id = btn.getAttribute('data-chat-focus');
       const m = state.chatMessages.find((x) => x.id === id);
       if (!m) return;
-      ensureChartsTabVisible();
+      state.selectedPlanet = null;
+      openKundaliPage({ scrollToCharts: true });
       applyVoiceHighlight({ house: m.house, planet: m.planet, chartKey: m.chartKey || 'd1' });
-      document.getElementById('workspaceContent')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
 
@@ -1226,6 +1400,8 @@ async function runCalculation(profile) {
     const chart = await calculateChart(profile);
     state.profile = chart.profile;
     state.chart = chart;
+    state.selectedPlanet = null;
+    state.voiceHighlight = { house: null, planet: null, chartKey: 'd1' };
 
     const active = findActiveDasha(chart.dasha.mahadashas, getDashaTargetMs());
     if (active && state.expandedMd.size === 0) {
@@ -1236,6 +1412,8 @@ async function runCalculation(profile) {
     updateSummaryBanner(chart);
     updateSummaryStrip(chart);
     updateCallStudioBadge(chart);
+    updateTalkPageChartInfo(chart);
+    renderLiveTalkChart(chart);
     renderActiveTab();
   } catch (err) {
     errEl.textContent = err?.message || 'Unable to generate Kundali.';
@@ -1279,7 +1457,7 @@ function renderSingleChartCard(chartObj, chartData, chartKey, title, code) {
   const svg = renderNorthIndianChart(chartObj, chartData, chartKey, {
     title: code,
     subtitle: title,
-    selectedPlanet: vh.planet || state.selectedPlanet,
+    selectedPlanet: state.selectedPlanet || vh.planet,
     highlightedHouse: vh.chartKey === chartKey ? vh.house : null,
     showDegrees: state.showDegrees,
     lang: state.lang,
@@ -1302,7 +1480,7 @@ function renderInspectorBar(chart) {
   const chipList = ['Lagna', ...DISPLAY_PLANET_ORDER].map((name) => {
     const active = sel === name ? 'is-active' : '';
     const meta = PLANET_META[name];
-    return `<button type="button" class="planet-chip ${active}" data-planet="${name}">
+    return `<button type="button" class="planet-chip ${active}" data-planet="${name}" aria-pressed="${sel === name ? 'true' : 'false'}">
       <span class="chip-icon" style="color:${active ? '#fff' : meta.color};">${getGrahaSvg(name, 'chip-svg')}</span>
       <span>${escapeHtml(state.lang === 'hi' ? meta.hi : meta.sa)}</span>
     </button>`;
@@ -1311,11 +1489,11 @@ function renderInspectorBar(chart) {
   if (!sel) {
     return `
       <div class="inspector-bar">
-        <div class="inspector-lead">
+        <div class="planet-chip-row inspector-chip-row-top">${chipList}</div>
+        <div class="inspector-lead inspector-lead-inline">
           <strong>${escapeHtml(t('inspectLead'))}</strong>
           <span class="muted">${escapeHtml(t('inspectSub'))}</span>
         </div>
-        <div class="planet-chip-row">${chipList}</div>
       </div>`;
   }
 
@@ -1325,6 +1503,7 @@ function renderInspectorBar(chart) {
 
   return `
     <div class="inspector-bar is-highlighted">
+      <div class="planet-chip-row inspector-chip-row-top">${chipList}</div>
       <div class="inspector-main">
         <div class="inspector-title-group">
           <span class="graha-medallion" style="color:${meta.color};border-color:color-mix(in srgb, ${meta.color} 35%, transparent);background:color-mix(in srgb, ${meta.color} 10%, var(--surface));">
@@ -1348,7 +1527,6 @@ function renderInspectorBar(chart) {
         <div class="inspector-kv"><span>D9</span><strong>${escapeHtml(sShort(info.navamsa))} (H${sel === 'Lagna' ? 1 : info.d9House})</strong></div>
         <div class="inspector-kv"><span>D10</span><strong>${escapeHtml(sShort(info.d10))} (H${sel === 'Lagna' ? 1 : info.d10House})</strong></div>
       </div>
-      <div class="planet-chip-row">${chipList}</div>
     </div>`;
 }
 
@@ -1712,8 +1890,12 @@ function bindChartInteractions(container) {
   container.querySelectorAll('[data-planet]').forEach((el) => {
     const handler = () => {
       const name = el.getAttribute('data-planet');
+      const prevY = window.scrollY;
+      state.voiceHighlight = { house: null, planet: null, chartKey: 'd1' };
       state.selectedPlanet = state.selectedPlanet === name ? null : name;
       renderActiveTab();
+      renderLiveTalkChart(state.chart);
+      window.scrollTo({ top: prevY, behavior: 'instant' });
     };
     el.addEventListener('click', handler);
     el.addEventListener('keydown', (e) => {
@@ -1725,8 +1907,12 @@ function bindChartInteractions(container) {
   });
 
   container.querySelector('#clearPlanetBtn')?.addEventListener('click', () => {
+    const prevY = window.scrollY;
+    state.voiceHighlight = { house: null, planet: null, chartKey: 'd1' };
     state.selectedPlanet = null;
     renderActiveTab();
+    renderLiveTalkChart(state.chart);
+    window.scrollTo({ top: prevY, behavior: 'instant' });
   });
 }
 
@@ -2038,8 +2224,7 @@ function init() {
     state.callMinimized = true;
     document.getElementById('callOverlay').hidden = true;
     document.getElementById('callMiniPill').hidden = false;
-    ensureChartsTabVisible();
-    document.getElementById('workspaceContent')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    openKundaliPage({ scrollToCharts: true });
   });
 
   document.getElementById('callMuteMicBtn')?.addEventListener('click', () => {
@@ -2230,6 +2415,29 @@ function init() {
     voiceAgent.resetHistory();
     showToast(state.lang === 'hi' ? 'चैट साफ़ हो गई' : 'Chat cleared');
   });
+
+  // Dedicated Page Navigation (Kundali Home <-> Talk to Astrologer)
+  document.getElementById('headerTalkBtn')?.addEventListener('click', () => openAstrologerPage('chat'));
+  document.getElementById('heroCallBtn')?.addEventListener('click', () => openAstrologerPage('call'));
+  document.getElementById('heroChatBtn')?.addEventListener('click', () => openAstrologerPage('chat'));
+  document.getElementById('backToKundaliBtn')?.addEventListener('click', () => openKundaliPage());
+  document.getElementById('editBirthFromTalkBtn')?.addEventListener('click', () => openKundaliPage({ focusForm: true }));
+  document.getElementById('openFullChartsBtn')?.addEventListener('click', () => openKundaliPage({ scrollToCharts: true }));
+  document.getElementById('brandLink')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    openKundaliPage();
+  });
+  window.addEventListener('hashchange', () => {
+    if (window.location.hash === '#talk') {
+      openAstrologerPage(state.astroMode || 'chat', { updateHash: false });
+    } else if (state.activePage === 'talk') {
+      openKundaliPage({ updateHash: false });
+    }
+  });
+
+  if (window.location.hash === '#talk') {
+    openAstrologerPage('chat', { updateHash: false });
+  }
 
   updateAiBadge();
   refreshVoicePackUi();

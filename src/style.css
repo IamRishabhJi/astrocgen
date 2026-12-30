@@ -6,45 +6,51 @@
 
 :root {
   color-scheme: light;
-  --bg: #f7f3ea;
-  --bg-subtle: #eee7d8;
-  --surface: #ffffff;
-  --surface-elevated: #fdfbf6;
-  --surface-hover: #f6f1e6;
-  --border: #e0d6c2;
-  --border-strong: #c4b59a;
+  --bg: #fbf2e1;
+  --bg-subtle: #f3e3c6;
+  --surface: #fffdf9;
+  --surface-elevated: #fff6e6;
+  --surface-hover: #fae9cf;
+  --border: #e5caa4;
+  --border-strong: #c89d68;
 
-  --text: #1c1813;
-  --text-secondary: #534b3f;
-  --text-muted: #7a7060;
+  --text: #22160d;
+  --text-secondary: #5a4332;
+  --text-muted: #7f6650;
 
-  --accent: #a93f1e;         /* Sindoor Vermilion */
-  --accent-hover: #8c3216;
-  --accent-soft: #f7e9e2;
-  --gold: #a67217;           /* Turmeric Saffron Gold */
-  --gold-soft: #f8efd8;
-  --indigo: #2d5182;         /* Royal Indigo */
-  --indigo-soft: #e9eff8;
-  --sage: #1e7350;           /* Sacred Sage Emerald */
-  --sage-soft: #e4f3ec;
-  --ok: #1e7350;
-  --ok-soft: #e4f3ec;
-  --info: #2d5182;
-  --info-soft: #e9eff8;
+  --accent: #d4441a;         /* Vibrant Sindoor Vermilion */
+  --accent-hover: #b23410;
+  --accent-soft: #fde7de;
+  --gold: #d9820a;           /* Rich Marigold Saffron Gold */
+  --gold-soft: #fef0ca;
+  --indigo: #463a9c;         /* Temple Indigo */
+  --indigo-soft: #ece9fc;
+  --sage: #159e4d;           /* Auspicious Emerald Green */
+  --sage-soft: #dff7e8;
+  --call-green: #16a34a;     /* Hero Call Button Emerald */
+  --call-green-dark: #0f7e38;
+  --call-green-soft: #dcfce7;
+  --chat-blue: #1377d6;      /* Hero Chat Button Royal Blue */
+  --chat-blue-dark: #0c5aa6;
+  --chat-blue-soft: #e0f0ff;
+  --ok: #159e4d;
+  --ok-soft: #dff7e8;
+  --info: #1377d6;
+  --info-soft: #e0f0ff;
 
-  --chart-outer: #c9b99c;
-  --chart-stroke: #a99573;
-  --chart-stroke-strong: #735f3e;
-  --chart-bg: #fffdf8;
-  --chart-lagna-tint: rgba(169, 63, 30, 0.045);
+  --chart-outer: #d4ad72;
+  --chart-stroke: #b58749;
+  --chart-stroke-strong: #87551c;
+  --chart-bg: #fffaf0;
+  --chart-lagna-tint: rgba(212, 68, 26, 0.085);
 
-  --shadow-sm: 0 1px 2px rgba(28, 24, 19, 0.05);
-  --shadow-md: 0 10px 28px -12px rgba(28, 24, 19, 0.12), 0 2px 6px rgba(28, 24, 19, 0.04);
-  --shadow-lg: 0 22px 48px -16px rgba(28, 24, 19, 0.22);
+  --shadow-sm: 0 2px 6px rgba(104, 62, 16, 0.07);
+  --shadow-md: 0 12px 30px -12px rgba(132, 68, 16, 0.18), 0 2px 8px rgba(104, 62, 16, 0.06);
+  --shadow-lg: 0 24px 52px -16px rgba(96, 48, 12, 0.28);
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 7px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
 
   --font-serif: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, 'Noto Serif Devanagari', serif;
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Devanagari', Helvetica, Arial, sans-serif;
@@ -56,41 +62,47 @@
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg: #12110e;
-  --bg-subtle: #191713;
-  --surface: #1b1915;
-  --surface-elevated: #221f1a;
-  --surface-hover: #27241e;
-  --border: #322d24;
-  --border-strong: #4b4335;
+  --bg: #15100c;
+  --bg-subtle: #1e1711;
+  --surface: #211a14;
+  --surface-elevated: #292018;
+  --surface-hover: #32271d;
+  --border: #3d3024;
+  --border-strong: #5a4634;
 
-  --text: #f1ece2;
-  --text-secondary: #bbb1a0;
-  --text-muted: #8e8372;
+  --text: #f9efe0;
+  --text-secondary: #ccb9a0;
+  --text-muted: #9f8b73;
 
-  --accent: #df744f;
-  --accent-hover: #ea8865;
-  --accent-soft: #31201a;
-  --gold: #e0ad4f;
-  --gold-soft: #2b2315;
-  --indigo: #7ea8e0;
-  --indigo-soft: #1a2433;
-  --sage: #58c694;
-  --sage-soft: #172b22;
-  --ok: #58c694;
-  --ok-soft: #172b22;
-  --info: #7ea8e0;
-  --info-soft: #1a2433;
+  --accent: #f07447;
+  --accent-hover: #f78c64;
+  --accent-soft: #3a2117;
+  --gold: #f2b23e;
+  --gold-soft: #352711;
+  --indigo: #9b8ff5;
+  --indigo-soft: #231f3b;
+  --sage: #38ca74;
+  --sage-soft: #143120;
+  --call-green: #22b35b;
+  --call-green-dark: #168c44;
+  --call-green-soft: #13311f;
+  --chat-blue: #469ef2;
+  --chat-blue-dark: #2578ca;
+  --chat-blue-soft: #15283d;
+  --ok: #38ca74;
+  --ok-soft: #143120;
+  --info: #469ef2;
+  --info-soft: #15283d;
 
-  --chart-outer: #494133;
-  --chart-stroke: #5b503e;
-  --chart-stroke-strong: #928162;
-  --chart-bg: #171512;
-  --chart-lagna-tint: rgba(223, 116, 79, 0.08);
+  --chart-outer: #6e5334;
+  --chart-stroke: #85633c;
+  --chart-stroke-strong: #c99a5f;
+  --chart-bg: #1a1510;
+  --chart-lagna-tint: rgba(240, 116, 71, 0.14);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 12px 28px -12px rgba(0, 0, 0, 0.6);
-  --shadow-lg: 0 24px 52px -16px rgba(0, 0, 0, 0.72);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.38);
+  --shadow-md: 0 14px 32px -12px rgba(0, 0, 0, 0.65);
+  --shadow-lg: 0 26px 56px -16px rgba(0, 0, 0, 0.78);
 }
 
 *, *::before, *::after {
@@ -112,8 +124,9 @@ body {
   flex-direction: column;
   background-color: var(--bg);
   background-image:
-    radial-gradient(circle at 12% 0%, rgba(169, 63, 30, 0.05), transparent 38%),
-    radial-gradient(circle at 90% 2%, rgba(154, 111, 31, 0.06), transparent 34%);
+    radial-gradient(circle at 8% 0%, rgba(212, 68, 26, 0.11), transparent 36%),
+    radial-gradient(circle at 92% 4%, rgba(245, 158, 11, 0.12), transparent 34%),
+    radial-gradient(circle at 50% 96%, rgba(19, 119, 214, 0.06), transparent 40%);
   color: var(--text);
   font-family: var(--font-sans);
   line-height: 1.55;
@@ -130,8 +143,17 @@ button, input, select {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: var(--bg);
+  background: color-mix(in srgb, var(--surface) 92%, var(--bg));
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
+  box-shadow: 0 4px 16px -10px rgba(132, 68, 16, 0.18);
+}
+
+.site-header::before {
+  content: '';
+  display: block;
+  height: 4px;
+  background: linear-gradient(90deg, #d4441a 0%, #f59e0b 32%, #16a34a 66%, #1377d6 100%);
 }
 
 .header-inner {
@@ -765,7 +787,8 @@ button, input, select {
   font-family: var(--font-mono);
 }
 
-.k-planet-node { cursor: pointer; outline: none; }
+.k-planet-node { cursor: pointer; outline: none; pointer-events: all; }
+.k-planet-node:hover .k-highlight-pill { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
 .k-planet-node:hover .k-planet-text,
 .k-planet-node:focus .k-planet-text { fill: var(--accent); }
 
@@ -790,6 +813,7 @@ button, input, select {
 .k-house-poly {
   fill: transparent;
   stroke: none;
+  pointer-events: none;
   transition: fill 260ms ease, stroke 260ms ease;
 }
 
@@ -798,13 +822,13 @@ button, input, select {
 }
 
 .k-house-poly.is-voice-active {
-  fill: rgba(169, 63, 30, 0.14);
+  fill: rgba(212, 68, 26, 0.19);
   stroke: var(--accent);
-  stroke-width: 1.8;
+  stroke-width: 2;
 }
 
 [data-theme='dark'] .k-house-poly.is-voice-active {
-  fill: rgba(223, 116, 79, 0.22);
+  fill: rgba(240, 116, 71, 0.25);
   stroke: var(--accent);
 }
 
@@ -815,7 +839,7 @@ button, input, select {
 
 .k-highlight-pill {
   fill: transparent;
-  transition: fill 200ms ease;
+  transition: fill 180ms ease;
 }
 
 .k-planet-node.is-selected .k-highlight-pill {
@@ -2812,65 +2836,600 @@ table.data-table tbody tr.is-clickable { cursor: pointer; }
   }
 }
 
-/* ==================== Minimal Vedic Color Accents ==================== */
+/* ==================== Vibrant Vedic Color Accents ==================== */
 body {
   background-image:
-    radial-gradient(circle at 8% 0%, rgba(169, 63, 30, 0.06), transparent 36%),
-    radial-gradient(circle at 92% 2%, rgba(45, 81, 130, 0.06), transparent 34%),
-    radial-gradient(circle at 50% 95%, rgba(30, 115, 80, 0.045), transparent 40%);
+    radial-gradient(circle at 6% 0%, rgba(212, 68, 26, 0.12), transparent 36%),
+    radial-gradient(circle at 94% 2%, rgba(245, 158, 11, 0.14), transparent 34%),
+    radial-gradient(circle at 50% 96%, rgba(19, 119, 214, 0.08), transparent 42%);
+}
+
+[data-theme='dark'] body {
+  background-image:
+    radial-gradient(circle at 8% 0%, rgba(240, 116, 71, 0.14), transparent 38%),
+    radial-gradient(circle at 92% 4%, rgba(242, 178, 62, 0.10), transparent 34%),
+    radial-gradient(circle at 50% 96%, rgba(70, 158, 242, 0.08), transparent 42%);
+}
+
+.brand-name {
+  background: linear-gradient(135deg, var(--accent) 0%, #c85b0a 55%, var(--gold) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.header-talk-pill {
+  background: linear-gradient(135deg, var(--call-green) 0%, #108a3f 100%);
+  border-color: var(--call-green);
+  color: #fff;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 0.36rem 0.85rem;
+  box-shadow: 0 6px 14px -6px rgba(22, 163, 74, 0.55);
+}
+
+.header-talk-pill:hover:not(:disabled) {
+  background: linear-gradient(135deg, #139242 0%, #0d7434 100%);
+  border-color: #0d7434;
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.header-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #a7f3d0;
+  box-shadow: 0 0 0 0 rgba(167, 243, 208, 0.8);
+  animation: livePulse 1.8s infinite;
+  flex-shrink: 0;
+}
+
+@keyframes livePulse {
+  0% { box-shadow: 0 0 0 0 rgba(167, 243, 208, 0.8); }
+  70% { box-shadow: 0 0 0 6px rgba(167, 243, 208, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(167, 243, 208, 0); }
 }
 
 .birth-panel {
-  border-top: 3px solid var(--accent);
+  border: 1px solid color-mix(in srgb, var(--gold) 38%, var(--border));
+  border-top: 4px solid var(--accent);
+  background:
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--gold-soft) 72%, transparent), transparent 44%),
+    linear-gradient(180deg, var(--surface) 0%, var(--surface-elevated) 100%);
+}
+
+.btn-generate {
+  background: linear-gradient(135deg, var(--accent) 0%, #e66a17 100%);
+  border-color: var(--accent);
+  box-shadow: 0 8px 18px -8px rgba(212, 68, 26, 0.62);
+}
+
+.btn-generate:hover:not(:disabled) {
+  background: linear-gradient(135deg, var(--accent-hover) 0%, #cc560b 100%);
+  border-color: var(--accent-hover);
 }
 
 .summary-tile {
-  border-top: 3px solid var(--border-strong);
+  border-top: 4px solid var(--border-strong);
   transition: transform var(--transition), box-shadow var(--transition);
 }
 .summary-tile:hover {
-  transform: translateY(-1px);
+  transform: translateY(-2px);
   box-shadow: var(--shadow-md);
 }
 .summary-strip .summary-tile:nth-child(1) {
   border-top-color: var(--accent);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 45%, var(--surface)) 0%, var(--surface) 44%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 72%, var(--surface)) 0%, var(--surface) 58%);
 }
 .summary-strip .summary-tile:nth-child(2) {
   border-top-color: var(--indigo);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--indigo-soft) 55%, var(--surface)) 0%, var(--surface) 44%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--indigo-soft) 75%, var(--surface)) 0%, var(--surface) 58%);
 }
 .summary-strip .summary-tile:nth-child(3) {
   border-top-color: var(--gold);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gold-soft) 55%, var(--surface)) 0%, var(--surface) 44%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold-soft) 78%, var(--surface)) 0%, var(--surface) 58%);
 }
 .summary-strip .summary-tile:nth-child(4) {
-  border-top-color: var(--sage);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--sage-soft) 55%, var(--surface)) 0%, var(--surface) 44%);
+  border-top-color: var(--call-green);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--call-green-soft) 72%, var(--surface)) 0%, var(--surface) 58%);
 }
 
-.charts-layout .chart-card:nth-child(1) { border-top: 3px solid var(--accent); }
-.charts-layout .chart-card:nth-child(2) { border-top: 3px solid var(--indigo); }
-.charts-layout .chart-card:nth-child(3) { border-top: 3px solid var(--gold); }
+.tab-btn.is-active {
+  background: color-mix(in srgb, var(--accent-soft) 68%, transparent);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
 
-/* ==================== Talk to Astrologer Section ==================== */
+.charts-layout .chart-card {
+  border: 1px solid color-mix(in srgb, var(--border-strong) 75%, var(--border));
+  box-shadow: var(--shadow-md);
+}
+.charts-layout .chart-card:nth-child(1) {
+  border-top: 4px solid var(--accent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 42%, var(--surface)) 0%, var(--surface) 74px);
+}
+.charts-layout .chart-card:nth-child(2) {
+  border-top: 4px solid var(--indigo);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--indigo-soft) 45%, var(--surface)) 0%, var(--surface) 74px);
+}
+.charts-layout .chart-card:nth-child(3) {
+  border-top: 4px solid var(--gold);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold-soft) 50%, var(--surface)) 0%, var(--surface) 74px);
+}
+
+.inspector-chip-row-top {
+  margin-top: 0;
+}
+.inspector-bar.is-highlighted .inspector-chip-row-top {
+  padding-bottom: 0.78rem;
+  margin-bottom: 0.78rem;
+  border-bottom: 1px solid var(--border);
+}
+.inspector-lead-inline {
+  margin-top: 0.45rem;
+}
+
+/* ==================== Featured Hero Showcase: Talk to Astrologer ==================== */
+.talk-hero-showcase {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  padding: 1.55rem 1.5rem 1.65rem;
+  margin-bottom: 1.35rem;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(217, 130, 10, 0.22), transparent 38%),
+    radial-gradient(circle at 100% 6%, rgba(212, 68, 26, 0.14), transparent 34%),
+    radial-gradient(circle at 50% 100%, rgba(22, 163, 74, 0.08), transparent 42%),
+    linear-gradient(160deg, #fff6e1 0%, #ffeed0 52%, #fff8eb 100%);
+  border: 1.5px solid #e6c68a;
+  box-shadow: 0 18px 38px -18px rgba(154, 88, 12, 0.28), 0 4px 12px rgba(154, 88, 12, 0.06);
+}
+
+/* Subtle decorative sacred mandala rings matching reference banner */
+.talk-hero-showcase::before,
+.talk-hero-showcase::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0.34;
+}
+
+.talk-hero-showcase::before {
+  width: 240px;
+  height: 240px;
+  top: -86px;
+  left: -82px;
+  border: 14px double #d9a043;
+  box-shadow: inset 0 0 0 18px rgba(217, 130, 10, 0.08);
+}
+
+.talk-hero-showcase::after {
+  width: 270px;
+  height: 270px;
+  top: -92px;
+  right: -90px;
+  background:
+    repeating-conic-gradient(from 0deg, rgba(217, 130, 10, 0.28) 0deg 6deg, transparent 6deg 18deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 36%, #000 37%, #000 72%, transparent 73%);
+  mask-image: radial-gradient(circle, transparent 36%, #000 37%, #000 72%, transparent 73%);
+}
+
+[data-theme='dark'] .talk-hero-showcase {
+  background:
+    radial-gradient(circle at 0% 0%, rgba(242, 178, 62, 0.16), transparent 40%),
+    radial-gradient(circle at 100% 6%, rgba(240, 116, 71, 0.14), transparent 36%),
+    linear-gradient(160deg, #271c12 0%, #1e1610 55%, #241b13 100%);
+  border-color: #624727;
+  box-shadow: 0 20px 42px -18px rgba(0, 0, 0, 0.72);
+}
+
+.ths-header {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  margin-bottom: 1.15rem;
+}
+
+.ths-title-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+}
+
+.ths-phone-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.ths-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: clamp(1.38rem, 2.8vw, 1.92rem);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #2c1e12;
+  line-height: 1.15;
+}
+
+[data-theme='dark'] .ths-title {
+  color: #fff4e0;
+}
+
+.ths-subtitle {
+  margin: 0.28rem 0 0;
+  font-size: 0.94rem;
+  font-weight: 500;
+  color: #5d432d;
+}
+
+[data-theme='dark'] .ths-subtitle {
+  color: #d6c2a6;
+}
+
+.ths-card {
+  position: relative;
+  z-index: 1;
+  max-width: 780px;
+  margin: 0 auto;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--gold) 28%, var(--border));
+  border-radius: 22px;
+  padding: 1.35rem 1.65rem 1.15rem;
+  box-shadow: 0 14px 32px -12px rgba(120, 68, 12, 0.2), 0 2px 8px rgba(120, 68, 12, 0.06);
+}
+
+.ths-card-body {
+  display: flex;
+  align-items: center;
+  gap: 1.45rem;
+}
+
+.ths-avatar-col {
+  flex-shrink: 0;
+}
+
+.ths-avatar-ring {
+  position: relative;
+  width: 118px;
+  height: 118px;
+  padding: 4px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #f6d379 0%, #c88a20 55%, #f5d277 100%);
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #deb55c, 0 8px 20px -8px rgba(168, 104, 14, 0.45);
+}
+
+.ths-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 18%;
+  display: block;
+  border: 2.5px solid var(--surface);
+}
+
+.ths-online-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #22c55e;
+  border: 3px solid #fff;
+  box-shadow: 0 2px 6px rgba(22, 163, 74, 0.45);
+}
+
+.ths-online-dot.is-sm {
+  top: 2px;
+  right: 2px;
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+}
+
+.ths-verified-seal {
+  position: absolute;
+  left: -4px;
+  bottom: 2px;
+  background: linear-gradient(135deg, #d92626 0%, #991b1b 100%);
+  color: #fff;
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 0.22rem 0.52rem;
+  border-radius: 999px;
+  border: 2px solid #fff;
+  transform: rotate(-10deg);
+  box-shadow: 0 3px 10px rgba(153, 27, 27, 0.45);
+}
+
+.ths-info-col {
+  flex: 1;
+  min-width: 0;
+}
+
+.ths-name {
+  margin: 0 0 0.52rem;
+  font-family: var(--font-sans);
+  font-size: clamp(1.32rem, 2.2vw, 1.62rem);
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.18;
+}
+
+.ths-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem 1.25rem;
+}
+
+.ths-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.ths-meta-ico {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.ths-meta-ico.is-star {
+  background: #fef3c7;
+  color: #d97706;
+}
+.ths-meta-ico.is-exp {
+  background: #ece9fc;
+  color: #4f46e5;
+}
+.ths-meta-ico.is-free {
+  background: #dcfce7;
+  color: #15803d;
+}
+.ths-meta-ico.is-lang {
+  background: #fde8df;
+  color: #c2410c;
+  font-family: 'Noto Sans Devanagari', sans-serif;
+}
+
+.ths-rating-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.58rem;
+  font-size: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.ths-stars {
+  color: #f59e0b;
+  letter-spacing: 0.08em;
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+.ths-rating-count {
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+.ths-btn-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.95rem;
+  margin-top: 1.25rem;
+}
+
+.ths-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.58rem;
+  height: 50px;
+  padding: 0 1.25rem;
+  border: none;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 150ms ease, filter 150ms ease, box-shadow 150ms ease;
+}
+
+.ths-pill-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.05);
+}
+
+.ths-pill-btn:active {
+  transform: translateY(0);
+}
+
+.ths-pill-btn.is-call {
+  background: linear-gradient(135deg, #22b85b 0%, #159445 100%);
+  box-shadow: 0 10px 20px -8px rgba(21, 148, 69, 0.62);
+}
+
+.ths-pill-btn.is-chat {
+  background: linear-gradient(135deg, #1b8cf0 0%, #0d68c7 100%);
+  box-shadow: 0 10px 20px -8px rgba(13, 104, 199, 0.62);
+}
+
+.ths-footer-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-top: 1.05rem;
+}
+
+.ths-footer-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #dfb976, transparent);
+}
+
+.ths-footer-pill {
+  padding: 0.36rem 1.05rem;
+  border-radius: 999px;
+  background: #fdf3dc;
+  border: 1px solid #e7c98f;
+  color: #462f16;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+[data-theme='dark'] .ths-footer-pill {
+  background: #332512;
+  border-color: #6b4e24;
+  color: #f6ddb0;
+}
+
+/* ==================== Dedicated Talk to Astrologer Page ==================== */
+#astrologerPage[hidden],
+#kundaliPage[hidden] {
+  display: none !important;
+}
+
+.talk-page-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.95rem;
+}
+
+.back-kundali-btn {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 0.42rem 0.95rem;
+}
+
+.back-kundali-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.talk-page-chart-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.36rem 0.5rem 0.36rem 0.88rem;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.tp-edit-link {
+  border: none;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 0.22rem 0.68rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.tp-edit-link:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.talk-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 1.15rem;
+  align-items: start;
+}
+
+.talk-main-col {
+  min-width: 0;
+}
+
+.talk-side-col {
+  min-width: 0;
+  position: sticky;
+  top: 76px;
+}
+
+.talk-chart-card {
+  background: var(--surface-elevated);
+  border: 1px solid color-mix(in srgb, var(--gold) 38%, var(--border));
+  border-top: 4px solid var(--accent);
+  border-radius: var(--radius-md);
+  padding: 0.9rem 0.95rem 0.85rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.talk-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.talk-chart-head strong {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.talk-chart-svg {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+}
+
+.talk-chart-hint {
+  margin: 0.55rem 0 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.35;
+}
+
+/* ==================== Talk to Astrologer Consultation Panel ==================== */
 .astro-section {
-  padding: 1.2rem 1.35rem 1.3rem;
+  padding: 1.25rem 1.35rem 1.35rem;
   margin-bottom: 1.3rem;
-  border-top: 3px solid var(--indigo);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--indigo-soft) 30%, var(--surface)) 0%, var(--surface) 110px);
+  border-top: 4px solid var(--chat-blue);
+  background:
+    radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--gold-soft) 52%, transparent), transparent 36%),
+    linear-gradient(180deg, color-mix(in srgb, var(--chat-blue-soft) 35%, var(--surface)) 0%, var(--surface) 130px);
   box-shadow: var(--shadow-md);
   transition: border-color var(--transition), box-shadow var(--transition);
 }
 
 .astro-section.is-speaking {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .astro-section.is-listening {
-  border-color: color-mix(in srgb, var(--sage) 65%, transparent);
-  box-shadow: 0 0 0 3px var(--sage-soft);
+  border-color: color-mix(in srgb, var(--call-green) 65%, transparent);
+  box-shadow: 0 0 0 3px var(--call-green-soft);
 }
 
 .astro-section.is-thinking {
@@ -2884,77 +3443,95 @@ body {
   justify-content: space-between;
   gap: 0.75rem 1rem;
   flex-wrap: wrap;
-  margin-bottom: 0.95rem;
+  margin-bottom: 1rem;
 }
 
 .astro-sec-brand {
   display: flex;
   align-items: center;
-  gap: 0.78rem;
+  gap: 0.85rem;
   min-width: 0;
 }
 
 .astro-avatar-wrap {
   position: relative;
-  width: 46px;
-  height: 46px;
+  width: 52px;
+  height: 52px;
   flex-shrink: 0;
 }
 
-.astro-avatar-img {
-  width: 46px;
-  height: 46px;
+.astro-avatar-photo {
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   object-fit: cover;
-  border: 2px solid color-mix(in srgb, var(--gold) 55%, transparent);
-  mix-blend-mode: multiply;
-}
-
-[data-theme='dark'] .astro-avatar-img {
-  filter: invert(0.86) sepia(0.28) saturate(1.15) hue-rotate(340deg);
-  mix-blend-mode: screen;
+  object-position: center 18%;
+  display: block;
+  border: 2.5px solid #e0a93a;
+  box-shadow: 0 0 0 2px var(--surface), 0 4px 12px -4px rgba(154, 92, 14, 0.4);
 }
 
 .astro-online-dot {
   position: absolute;
   right: 1px;
   bottom: 1px;
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: var(--sage);
+  background: #22c55e;
   border: 2px solid var(--surface);
 }
 
 .astro-title-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   flex-wrap: wrap;
 }
 
 .astro-sec-title {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 1.24rem;
+  font-size: 1.32rem;
   font-weight: 700;
   line-height: 1.2;
+}
+
+.astro-verified-pill {
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+}
+
+[data-theme='dark'] .astro-verified-pill {
+  background: #3c1717;
+  color: #fca5a5;
+  border-color: #7f1d1d;
 }
 
 .astro-live-tag {
   font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   padding: 0.16rem 0.52rem;
   border-radius: 999px;
-  background: var(--sage-soft);
-  color: var(--sage);
-  border: 1px solid color-mix(in srgb, var(--sage) 28%, transparent);
+  background: var(--call-green-soft);
+  color: var(--call-green-dark);
+  border: 1px solid color-mix(in srgb, var(--call-green) 30%, transparent);
+}
+
+[data-theme='dark'] .astro-live-tag {
+  color: #7df0a9;
 }
 
 .astro-sec-sub {
   margin: 0.14rem 0 0;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--text-muted);
 }
 
@@ -2965,19 +3542,19 @@ body {
   flex-wrap: wrap;
 }
 
-/* Chat vs Call Mode Cards */
+/* Chat (Blue) vs Call (Green) Mode Cards matching Hero Buttons */
 .astro-mode-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin-bottom: 0.8rem;
+  gap: 0.8rem;
+  margin-bottom: 0.85rem;
 }
 
 .astro-mode-card {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.82rem 1rem;
+  gap: 0.78rem;
+  padding: 0.85rem 1.05rem;
   border-radius: var(--radius-md);
   border: 1.5px solid var(--border);
   background: var(--surface);
@@ -2993,37 +3570,45 @@ body {
 }
 
 .astro-mode-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg-subtle);
-  color: var(--text-secondary);
 }
 
 .astro-mode-card.is-chat .astro-mode-icon {
-  background: var(--indigo-soft);
-  color: var(--indigo);
+  background: var(--chat-blue-soft);
+  color: var(--chat-blue);
 }
 
 .astro-mode-card.is-call .astro-mode-icon {
-  background: var(--sage-soft);
-  color: var(--sage);
+  background: var(--call-green-soft);
+  color: var(--call-green);
 }
 
 .astro-mode-card.is-chat.is-active {
-  border-color: var(--indigo);
-  background: linear-gradient(135deg, var(--indigo-soft) 0%, var(--surface) 75%);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--indigo) 18%, transparent);
+  border-color: var(--chat-blue);
+  background: linear-gradient(135deg, var(--chat-blue-soft) 0%, var(--surface) 78%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--chat-blue) 22%, transparent);
+}
+
+.astro-mode-card.is-chat.is-active .astro-mode-icon {
+  background: var(--chat-blue);
+  color: #fff;
 }
 
 .astro-mode-card.is-call.is-active {
-  border-color: var(--sage);
-  background: linear-gradient(135deg, var(--sage-soft) 0%, var(--surface) 75%);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sage) 18%, transparent);
+  border-color: var(--call-green);
+  background: linear-gradient(135deg, var(--call-green-soft) 0%, var(--surface) 78%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--call-green) 22%, transparent);
+}
+
+.astro-mode-card.is-call.is-active .astro-mode-icon {
+  background: var(--call-green);
+  color: #fff;
 }
 
 .astro-mode-copy {
@@ -3034,13 +3619,13 @@ body {
 }
 
 .astro-mode-copy strong {
-  font-size: 0.94rem;
+  font-size: 0.96rem;
   font-weight: 700;
   color: var(--text);
 }
 
 .astro-mode-copy span {
-  font-size: 0.76rem;
+  font-size: 0.77rem;
   color: var(--text-muted);
 }
 
@@ -3052,16 +3637,16 @@ body {
   justify-content: space-between;
   gap: 0.65rem 1rem;
   flex-wrap: wrap;
-  padding: 0.62rem 0.85rem;
-  margin-bottom: 0.8rem;
+  padding: 0.64rem 0.9rem;
+  margin-bottom: 0.95rem;
   border-radius: var(--radius-md);
   background: var(--gold-soft);
-  border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 36%, transparent);
 }
 
 .voice-pack-bar.is-ready {
-  background: var(--sage-soft);
-  border-color: color-mix(in srgb, var(--sage) 28%, transparent);
+  background: var(--call-green-soft);
+  border-color: color-mix(in srgb, var(--call-green) 36%, transparent);
 }
 
 .vp-info {
@@ -3080,7 +3665,7 @@ body {
 }
 
 .voice-pack-bar.is-ready .vp-dot {
-  background: var(--sage);
+  background: var(--call-green);
 }
 
 .vp-copy {
@@ -3090,12 +3675,12 @@ body {
 }
 
 .vp-copy strong {
-  font-size: 0.8rem;
+  font-size: 0.81rem;
   color: var(--text);
 }
 
 .vp-copy span {
-  font-size: 0.72rem;
+  font-size: 0.73rem;
   color: var(--text-secondary);
 }
 
@@ -3107,15 +3692,15 @@ body {
 }
 
 .vp-download-btn {
-  background: var(--gold);
+  background: linear-gradient(135deg, var(--gold) 0%, #c06904 100%);
   border-color: var(--gold);
   color: #fff;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .vp-download-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--gold) 85%, #000);
-  border-color: color-mix(in srgb, var(--gold) 85%, #000);
+  background: linear-gradient(135deg, #c06904 0%, #9f5502 100%);
+  border-color: #9f5502;
   color: #fff;
 }
 
@@ -3125,13 +3710,17 @@ body {
 
 .voice-pack-bar.is-ready #vpTestBtn {
   background: var(--surface);
-  border-color: color-mix(in srgb, var(--sage) 40%, transparent);
-  color: var(--sage);
-  font-weight: 600;
+  border-color: color-mix(in srgb, var(--call-green) 42%, transparent);
+  color: var(--call-green-dark);
+  font-weight: 700;
+}
+
+[data-theme='dark'] .voice-pack-bar.is-ready #vpTestBtn {
+  color: #7df0a9;
 }
 
 .voice-pack-bar.is-ready #vpTestBtn:hover {
-  background: color-mix(in srgb, var(--sage) 10%, var(--surface));
+  background: color-mix(in srgb, var(--call-green) 12%, var(--surface));
 }
 
 .vp-progress-track {
@@ -3145,7 +3734,7 @@ body {
 .vp-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--gold), var(--sage));
+  background: linear-gradient(90deg, var(--gold), var(--call-green));
   transition: width 180ms ease;
 }
 
@@ -3156,126 +3745,140 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1.15rem 1.5rem;
+  gap: 1.15rem 1.4rem;
   flex-wrap: wrap;
-  padding: 1.25rem 1.35rem;
+  padding: 1.35rem;
   border-radius: var(--radius-md);
   background:
-    radial-gradient(circle at 0% 50%, color-mix(in srgb, var(--sage-soft) 75%, transparent), transparent 55%),
+    radial-gradient(circle at 0% 50%, color-mix(in srgb, var(--call-green-soft) 85%, transparent), transparent 55%),
     var(--surface-elevated);
-  border: 1px solid color-mix(in srgb, var(--sage) 28%, var(--border));
+  border: 1.5px solid color-mix(in srgb, var(--call-green) 32%, var(--border));
 }
 
 .call-studio-left {
   display: flex;
   align-items: center;
   gap: 1rem;
-  flex: 1 1 320px;
+  flex: 1 1 260px;
   min-width: 0;
 }
 
 .call-studio-avatar {
-  width: 68px;
-  height: 68px;
+  position: relative;
+  width: 78px;
+  height: 78px;
   border-radius: 50%;
-  overflow: hidden;
   flex-shrink: 0;
-  border: 2.5px solid var(--sage);
-  box-shadow: 0 0 0 5px var(--sage-soft);
+  border: 3px solid var(--call-green);
+  box-shadow: 0 0 0 5px var(--call-green-soft);
 }
 
 .call-studio-avatar img {
   width: 100%;
   height: 100%;
+  border-radius: 50%;
   object-fit: cover;
-  mix-blend-mode: multiply;
-}
-
-[data-theme='dark'] .call-studio-avatar img {
-  filter: invert(0.86) sepia(0.28) saturate(1.15) hue-rotate(340deg);
-  mix-blend-mode: screen;
+  object-position: center 18%;
+  display: block;
 }
 
 .call-studio-title {
-  margin: 0 0 0.2rem;
+  margin: 0 0 0.22rem;
   font-family: var(--font-serif);
-  font-size: 1.18rem;
+  font-size: 1.22rem;
   font-weight: 700;
 }
 
 .call-studio-sub {
   margin: 0;
-  font-size: 0.84rem;
+  font-size: 0.85rem;
   color: var(--text-secondary);
 }
 
 .call-studio-badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.38rem;
-  margin-top: 0.55rem;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
 }
 
 .cs-badge {
-  font-size: 0.71rem;
-  font-weight: 600;
-  padding: 0.18rem 0.58rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
   border-radius: 999px;
   background: var(--gold-soft);
-  color: var(--gold);
-  border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
+  color: #a65d03;
+  border: 1px solid color-mix(in srgb, var(--gold) 32%, transparent);
+}
+
+[data-theme='dark'] .cs-badge {
+  color: #f6c96c;
 }
 
 .cs-badge.is-sage {
-  background: var(--sage-soft);
-  color: var(--sage);
-  border-color: color-mix(in srgb, var(--sage) 28%, transparent);
+  background: var(--call-green-soft);
+  color: var(--call-green-dark);
+  border-color: color-mix(in srgb, var(--call-green) 32%, transparent);
+}
+
+[data-theme='dark'] .cs-badge.is-sage {
+  color: #7df0a9;
 }
 
 .cs-badge.is-indigo {
-  background: var(--indigo-soft);
-  color: var(--indigo);
-  border-color: color-mix(in srgb, var(--indigo) 28%, transparent);
+  background: var(--chat-blue-soft);
+  color: var(--chat-blue-dark);
+  border-color: color-mix(in srgb, var(--chat-blue) 32%, transparent);
+}
+
+[data-theme='dark'] .cs-badge.is-indigo {
+  color: #96cbff;
 }
 
 .call-studio-right {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
-  min-width: 240px;
-  flex: 0 1 280px;
+  gap: 0.68rem;
+  min-width: 220px;
+  flex: 1 1 230px;
 }
 
 .call-voice-field select {
   width: 100%;
-  height: 40px;
-  padding: 0 0.7rem;
+  height: 42px;
+  padding: 0 0.75rem;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  font-size: 0.84rem;
+  font-size: 0.86rem;
 }
 
 .call-studio-cta {
-  height: 44px;
+  height: 46px;
   width: 100%;
-  font-size: 0.94rem;
+  border-radius: 999px;
+  font-size: 0.96rem;
   font-weight: 700;
   color: #fff;
-  background: linear-gradient(135deg, var(--sage) 0%, #248a5f 100%);
-  border-color: var(--sage);
-  box-shadow: 0 6px 18px -6px rgba(30, 115, 80, 0.52);
+  background: linear-gradient(135deg, #22b85b 0%, #159445 100%);
+  border-color: #159445;
+  box-shadow: 0 8px 20px -8px rgba(21, 148, 69, 0.65);
 }
 
 .call-studio-cta:hover:not(:disabled) {
-  background: linear-gradient(135deg, #196143 0%, #1e7350 100%);
-  border-color: #196143;
+  background: linear-gradient(135deg, #1b9f4d 0%, #0f7a38 100%);
+  border-color: #0f7a38;
   color: #fff;
 }
 
 /* Composer refinements inside Talk to Astrologer */
 .astro-section .chat-panel {
   margin-top: 0;
+}
+
+.astro-section .chat-thread {
+  max-height: 410px;
 }
 
 .astro-section .voice-ask-form {
@@ -3285,31 +3888,127 @@ body {
 }
 
 .astro-section .voice-ask-form .btn {
-  height: 40px;
+  height: 42px;
 }
 
 .astro-section .voice-ask-form input {
-  height: 40px;
+  height: 42px;
+}
+
+.astro-section .voice-ask-form button[type='submit'] {
+  background: linear-gradient(135deg, #1b8cf0 0%, #0d68c7 100%);
+  border-color: #0d68c7;
+  color: #fff;
+  border-radius: 999px;
+  padding: 0 1.1rem;
+  font-weight: 700;
 }
 
 .astro-section .chat-msg.is-agent .chat-avatar {
-  background: var(--indigo-soft);
-  color: var(--indigo);
-  border-color: color-mix(in srgb, var(--indigo) 30%, transparent);
+  background: var(--gold-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--gold) 45%, transparent);
 }
 
 .astro-section .chat-msg.is-user .chat-bubble {
-  background: var(--indigo);
-  border-color: var(--indigo);
+  background: linear-gradient(135deg, #1b8cf0 0%, #0d68c7 100%);
+  border-color: #0d68c7;
+}
+
+.astro-section .voice-chip {
+  background: var(--surface-elevated);
+  border-color: color-mix(in srgb, var(--chat-blue) 28%, var(--border));
 }
 
 .astro-section .voice-chip:hover {
-  border-color: var(--indigo);
-  color: var(--indigo);
-  background: var(--indigo-soft);
+  border-color: var(--chat-blue);
+  color: var(--chat-blue);
+  background: var(--chat-blue-soft);
+}
+
+/* ==================== Responsive: Tablet / Small Desktop ==================== */
+@media (max-width: 960px) {
+  .talk-workspace-grid {
+    grid-template-columns: 1fr;
+  }
+  .talk-side-col {
+    position: static;
+  }
+  .talk-chart-card {
+    max-width: 380px;
+    margin: 0 auto;
+  }
 }
 
 @media (max-width: 680px) {
+  .header-talk-pill {
+    padding: 0.34rem 0.62rem;
+    font-size: 0.74rem;
+  }
+  .talk-hero-showcase {
+    padding: 1.1rem 0.9rem 1.15rem;
+    border-radius: 18px;
+  }
+  .talk-hero-showcase::before {
+    width: 150px;
+    height: 150px;
+    top: -64px;
+    left: -62px;
+  }
+  .talk-hero-showcase::after {
+    width: 165px;
+    height: 165px;
+    top: -68px;
+    right: -66px;
+  }
+  .ths-header {
+    margin-bottom: 0.9rem;
+  }
+  .ths-subtitle {
+    font-size: 0.82rem;
+  }
+  .ths-card {
+    padding: 1.05rem 0.95rem 0.95rem;
+    border-radius: 18px;
+  }
+  .ths-card-body {
+    flex-direction: column;
+    text-align: center;
+    gap: 0.9rem;
+  }
+  .ths-avatar-ring {
+    width: 102px;
+    height: 102px;
+    margin: 0 auto;
+  }
+  .ths-meta-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.42rem 0.65rem;
+    text-align: left;
+  }
+  .ths-meta-item {
+    font-size: 0.8rem;
+  }
+  .ths-rating-row {
+    justify-content: center;
+    font-size: 0.84rem;
+  }
+  .ths-btn-row {
+    grid-template-columns: 1fr;
+    gap: 0.62rem;
+    margin-top: 1rem;
+  }
+  .ths-pill-btn {
+    height: 46px;
+    font-size: 0.94rem;
+  }
+  .ths-footer-pill {
+    font-size: 0.72rem;
+    padding: 0.3rem 0.72rem;
+    white-space: normal;
+    text-align: center;
+  }
+
   .astro-section {
     padding: 0.95rem 0.9rem 1rem;
     margin-bottom: 1rem;
@@ -3391,8 +4090,18 @@ body {
     padding: 0 0.62rem;
   }
   .astro-section .voice-ask-form button[type='submit'] {
-    padding: 0 0.72rem;
+    padding: 0 0.85rem;
   }
 }
 
-
+@media (max-width: 480px) {
+  .ths-meta-grid {
+    grid-template-columns: 1fr;
+    max-width: 240px;
+    margin: 0 auto;
+  }
+  .header-actions {
+    flex-wrap: wrap;
+    row-gap: 0.35rem;
+  }
+}
