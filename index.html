@@ -117,81 +117,153 @@
       <div class="summary-tile"><div class="tile-label">Active Dasha</div><div class="tile-value">—</div><div class="tile-sub">Loading…</div></div>
     </section>
 
-    <!-- Acharya Astrocgen: Live Voice Call & Real-Time Chat (100% Local Neural Voice) -->
-    <section class="panel voice-bar" id="voiceAgentBar" aria-label="Acharya Astrocgen Voice Call and Live Chat">
-      <div class="voice-bar-top">
-        <div class="voice-title-group">
-          <span class="voice-emblem" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
-            </svg>
-          </span>
+    <!-- Talk to Astrologer Section (Structured Chat & Call · Local Low-CPU Voice) -->
+    <section class="panel astro-section" id="astrologerSection" aria-label="Talk to Astrologer">
+      <div class="astro-sec-head">
+        <div class="astro-sec-brand">
+          <div class="astro-avatar-wrap">
+            <img src="./images/surya-mandala.jpg" alt="" class="astro-avatar-img" width="44" height="44" />
+            <span class="astro-online-dot" aria-hidden="true"></span>
+          </div>
           <div>
-            <strong class="voice-heading" id="voiceHeading">Acharya Astrocgen · Call &amp; Chat</strong>
-            <span class="voice-status" id="voiceStatus">Ready · Local Voice &amp; Real-Time Chat</span>
+            <div class="astro-title-row">
+              <h2 class="astro-sec-title" id="voiceHeading">Talk to Astrologer</h2>
+              <span class="astro-live-tag" id="astroLiveTag">Acharya Astrocgen</span>
+            </div>
+            <p class="astro-sec-sub" id="voiceStatus">Ready · Hindi &amp; English · Local Low-CPU Voice</p>
           </div>
         </div>
 
-        <div class="voice-controls">
-          <button type="button" class="btn btn-sm btn-primary voice-btn voice-call-btn" id="voiceCallBtn">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
-            </svg>
-            <span id="voiceCallLabel">Voice Call</span>
-          </button>
-
-          <button type="button" class="btn btn-sm voice-btn voice-mic-btn" id="voiceAskBtn" title="Ask one question by voice">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-            </svg>
-            <span id="voiceAskLabel">Ask by Voice</span>
-          </button>
-
-          <div class="lang-toggle voice-lang-toggle" role="group" aria-label="Voice and AI language">
+        <div class="astro-head-actions">
+          <div class="lang-toggle voice-lang-toggle" role="group" aria-label="Astrologer language">
             <button type="button" id="voiceLangEn" class="is-active" data-voice-lang="en">EN</button>
-            <button type="button" id="voiceLangHinglish" data-voice-lang="hinglish">Hinglish</button>
-            <button type="button" id="voiceLangHi" data-voice-lang="hi">हिं</button>
+            <button type="button" id="voiceLangHi" data-voice-lang="hi">हिंदी</button>
           </div>
 
-          <button type="button" class="btn btn-sm voice-btn voice-autospeak-btn" id="chatAutoSpeakBtn" aria-pressed="false" title="Automatically speak chat replies using local voice">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-            </svg>
-            <span id="chatAutoSpeakLabel">Auto Voice</span>
-          </button>
-
           <button type="button" class="btn btn-sm voice-btn voice-stop-btn" id="voiceStopBtn" disabled aria-label="Stop speaking or listening">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
               <rect x="6" y="6" width="12" height="12" rx="2"/>
             </svg>
             <span id="voiceStopLabel">Stop</span>
           </button>
 
-          <button type="button" class="btn btn-sm voice-btn voice-ai-btn" id="aiSettingsBtn" title="Configure local voice and optional Gemini text AI key">
+          <button type="button" class="btn btn-sm voice-btn voice-ai-btn" id="aiSettingsBtn" title="Voice pack and optional AI text key">
             <span class="ai-dot" id="aiActiveDot" aria-hidden="true"></span>
             <span id="aiBtnLabel">Settings</span>
           </button>
         </div>
       </div>
 
-      <!-- Real-Time Chat Thread -->
-      <div class="chat-panel" id="chatPanel">
-        <div class="chat-thread" id="chatThread" role="log" aria-live="polite" aria-label="Live Kundali chat messages">
-          <div class="chat-empty" id="chatEmpty">
-            <span class="chat-empty-title" id="chatEmptyTitle">Talk live on a Voice Call or chat in real time about your Kundali.</span>
-            <span class="chat-empty-sub" id="chatEmptySub">100% local in-browser voice · Works offline after 1-time download · No API key needed for voice.</span>
+      <!-- Mode Switcher: Chat vs Call -->
+      <div class="astro-mode-grid" role="tablist" aria-label="Choose consultation mode">
+        <button type="button" class="astro-mode-card is-chat is-active" role="tab" id="modeChatBtn" data-astro-mode="chat" aria-selected="true" aria-controls="astroChatPane">
+          <span class="astro-mode-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+          </span>
+          <span class="astro-mode-copy">
+            <strong id="modeChatTitle">Chat with Astrologer</strong>
+            <span id="modeChatDesc">Real-time Kundali answers &amp; audio replay</span>
+          </span>
+        </button>
+
+        <button type="button" class="astro-mode-card is-call" role="tab" id="modeCallBtn" data-astro-mode="call" aria-selected="false" aria-controls="astroCallPane">
+          <span class="astro-mode-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+            </svg>
+          </span>
+          <span class="astro-mode-copy">
+            <strong id="modeCallTitle">Call Astrologer</strong>
+            <span id="modeCallDesc">Live voice conversation on your chart</span>
+          </span>
+        </button>
+      </div>
+
+      <!-- One-Time Offline Voice Pack Status Strip -->
+      <div class="voice-pack-bar" id="voicePackBar">
+        <div class="vp-info">
+          <span class="vp-dot" id="vpDot" aria-hidden="true"></span>
+          <div class="vp-copy">
+            <strong id="vpTitle">Local Voice Pack · Hindi &amp; English</strong>
+            <span id="vpSub">One-time ~8.5 MB voice + ~18 MB language data · Cached offline · Low CPU</span>
           </div>
         </div>
+        <div class="vp-actions">
+          <button type="button" class="btn btn-sm vp-download-btn" id="vpDownloadBtn">Download Once</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="vpTestBtn" hidden>Test Voice</button>
+        </div>
+        <div class="vp-progress-track" id="vpProgressTrack" hidden>
+          <div class="vp-progress-fill" id="vpProgressFill" style="width:0%;"></div>
+        </div>
+      </div>
 
-        <div class="voice-quick-row" id="voiceQuickRow" aria-label="Quick Kundali questions"></div>
+      <!-- Pane 1: Real-Time Chat with Astrologer -->
+      <div class="astro-pane" id="astroChatPane" role="tabpanel" aria-labelledby="modeChatBtn">
+        <div class="chat-panel" id="chatPanel">
+          <div class="chat-thread" id="chatThread" role="log" aria-live="polite" aria-label="Live Kundali chat messages">
+            <div class="chat-empty" id="chatEmpty">
+              <span class="chat-empty-title" id="chatEmptyTitle">Ask Acharya Astrocgen anything about your Kundali.</span>
+              <span class="chat-empty-sub" id="chatEmptySub">Instant replies in Hindi &amp; English · Works offline with the one-time local voice pack.</span>
+            </div>
+          </div>
 
-        <form class="voice-ask-form" id="voiceTextForm" autocomplete="off">
-          <input id="voiceTextInput" type="text" placeholder="Type any Kundali question (e.g. career, marriage, Mangal dosha)…" />
-          <button type="button" class="btn btn-sm btn-ghost chat-clear-btn" id="chatClearBtn" title="Clear chat history" hidden>Clear</button>
-          <button type="submit" class="btn btn-sm btn-primary" id="voiceSendBtn">Send</button>
-        </form>
+          <div class="voice-quick-row" id="voiceQuickRow" aria-label="Quick Kundali questions"></div>
+
+          <form class="voice-ask-form" id="voiceTextForm" autocomplete="off">
+            <button type="button" class="btn btn-sm voice-btn voice-mic-btn" id="voiceAskBtn" title="Ask by voice">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              </svg>
+              <span class="mic-label-hide" id="voiceAskLabel">Mic</span>
+            </button>
+            <input id="voiceTextInput" type="text" placeholder="Type any Kundali question (e.g. career, marriage, Mangal dosha)…" />
+            <button type="button" class="btn btn-sm voice-btn voice-autospeak-btn" id="chatAutoSpeakBtn" aria-pressed="false" title="Auto-speak chat replies with local voice">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              </svg>
+              <span class="autospeak-label-hide" id="chatAutoSpeakLabel">Auto</span>
+            </button>
+            <button type="button" class="btn btn-sm btn-ghost chat-clear-btn" id="chatClearBtn" title="Clear chat history" hidden>Clear</button>
+            <button type="submit" class="btn btn-sm btn-primary" id="voiceSendBtn">Send</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Pane 2: Voice Call Astrologer Studio -->
+      <div class="astro-pane" id="astroCallPane" role="tabpanel" aria-labelledby="modeCallBtn" hidden>
+        <div class="call-studio-card">
+          <div class="call-studio-left">
+            <div class="call-studio-avatar">
+              <img src="./images/surya-mandala.jpg" alt="" />
+            </div>
+            <div>
+              <h3 class="call-studio-title" id="callStudioTitle">Live Voice Consultation</h3>
+              <p class="call-studio-sub" id="callStudioSub">Speak naturally with Acharya Astrocgen in Hindi or English. Your chart highlights live as he talks.</p>
+              <div class="call-studio-badges" id="callStudioBadges">
+                <span class="cs-badge" id="csChartBadge">Loading chart…</span>
+                <span class="cs-badge is-sage" id="csFeature1">Hands-free Listening</span>
+                <span class="cs-badge is-indigo" id="csFeature2">Live Chart Sync</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="call-studio-right">
+            <div class="field call-voice-field">
+              <label for="callVoiceSelect" id="callVoiceSelectLabel">Voice (Hindi &amp; English)</label>
+              <select id="callVoiceSelect"></select>
+            </div>
+            <button type="button" class="btn voice-call-btn call-studio-cta" id="voiceCallBtn">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+              </svg>
+              <span id="voiceCallLabel">Start Voice Call</span>
+            </button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -249,11 +321,11 @@
         <button class="btn btn-sm btn-ghost" id="closeAiModal" type="button" aria-label="Close">✕</button>
       </div>
       <p class="modal-note" id="aiModalNote">
-        Voice &amp; Calls run <strong>100% locally in your browser</strong> (Hindi, Hinglish &amp; English neural voices · ~60 MB one-time download cached offline · no API key needed for voice). Add a Gemini API key below only if you want detailed streaming AI text answers.
+        Voice &amp; Calls run <strong>100% locally in your browser</strong> with an ultra-light <strong>8.5 MB neural voice model</strong> (Hindi &amp; English · 24 kHz · low-hardware CPU · one-time offline download, zero API key needed for voice). Add a Gemini API key below only if you want detailed streaming AI text answers.
       </p>
       <div class="ai-form-fields">
         <div class="field">
-          <label for="aiVoiceSelect">Local Neural Voice (Offline after 1st download)</label>
+          <label for="aiVoiceSelect">Local Voice (Hindi &amp; English · Offline after 1st download)</label>
           <select id="aiVoiceSelect"></select>
         </div>
         <div class="field">
@@ -287,8 +359,7 @@
         <div class="call-top-actions">
           <div class="lang-toggle call-lang-toggle" role="group" aria-label="Call language">
             <button type="button" id="callLangEn" data-call-lang="en">EN</button>
-            <button type="button" id="callLangHinglish" data-call-lang="hinglish">Hinglish</button>
-            <button type="button" id="callLangHi" data-call-lang="hi">हिं</button>
+            <button type="button" id="callLangHi" data-call-lang="hi">हिंदी</button>
           </div>
           <button type="button" class="call-min-btn" id="callMinimizeBtn" title="Minimize to view your Kundali chart" aria-label="Minimize call">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>

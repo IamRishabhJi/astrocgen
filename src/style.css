@@ -21,12 +21,16 @@
   --accent: #a93f1e;         /* Sindoor Vermilion */
   --accent-hover: #8c3216;
   --accent-soft: #f7e9e2;
-  --gold: #9a6f1f;           /* Antique Brass */
-  --gold-soft: #f5eedb;
-  --ok: #256143;
-  --ok-soft: #e6f2eb;
-  --info: #2d5575;
-  --info-soft: #e7eff6;
+  --gold: #a67217;           /* Turmeric Saffron Gold */
+  --gold-soft: #f8efd8;
+  --indigo: #2d5182;         /* Royal Indigo */
+  --indigo-soft: #e9eff8;
+  --sage: #1e7350;           /* Sacred Sage Emerald */
+  --sage-soft: #e4f3ec;
+  --ok: #1e7350;
+  --ok-soft: #e4f3ec;
+  --info: #2d5182;
+  --info-soft: #e9eff8;
 
   --chart-outer: #c9b99c;
   --chart-stroke: #a99573;
@@ -67,12 +71,16 @@
   --accent: #df744f;
   --accent-hover: #ea8865;
   --accent-soft: #31201a;
-  --gold: #d9a74b;
+  --gold: #e0ad4f;
   --gold-soft: #2b2315;
-  --ok: #5bbd8c;
-  --ok-soft: #172a20;
-  --info: #7bb0dc;
-  --info-soft: #182530;
+  --indigo: #7ea8e0;
+  --indigo-soft: #1a2433;
+  --sage: #58c694;
+  --sage-soft: #172b22;
+  --ok: #58c694;
+  --ok-soft: #172b22;
+  --info: #7ea8e0;
+  --info-soft: #1a2433;
 
   --chart-outer: #494133;
   --chart-stroke: #5b503e;
@@ -2798,8 +2806,593 @@ table.data-table tbody tr.is-clickable { cursor: pointer; }
 
 @media print {
   .call-overlay,
-  .call-mini-pill {
+  .call-mini-pill,
+  .astro-section {
     display: none !important;
   }
 }
+
+/* ==================== Minimal Vedic Color Accents ==================== */
+body {
+  background-image:
+    radial-gradient(circle at 8% 0%, rgba(169, 63, 30, 0.06), transparent 36%),
+    radial-gradient(circle at 92% 2%, rgba(45, 81, 130, 0.06), transparent 34%),
+    radial-gradient(circle at 50% 95%, rgba(30, 115, 80, 0.045), transparent 40%);
+}
+
+.birth-panel {
+  border-top: 3px solid var(--accent);
+}
+
+.summary-tile {
+  border-top: 3px solid var(--border-strong);
+  transition: transform var(--transition), box-shadow var(--transition);
+}
+.summary-tile:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+.summary-strip .summary-tile:nth-child(1) {
+  border-top-color: var(--accent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 45%, var(--surface)) 0%, var(--surface) 44%);
+}
+.summary-strip .summary-tile:nth-child(2) {
+  border-top-color: var(--indigo);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--indigo-soft) 55%, var(--surface)) 0%, var(--surface) 44%);
+}
+.summary-strip .summary-tile:nth-child(3) {
+  border-top-color: var(--gold);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold-soft) 55%, var(--surface)) 0%, var(--surface) 44%);
+}
+.summary-strip .summary-tile:nth-child(4) {
+  border-top-color: var(--sage);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sage-soft) 55%, var(--surface)) 0%, var(--surface) 44%);
+}
+
+.charts-layout .chart-card:nth-child(1) { border-top: 3px solid var(--accent); }
+.charts-layout .chart-card:nth-child(2) { border-top: 3px solid var(--indigo); }
+.charts-layout .chart-card:nth-child(3) { border-top: 3px solid var(--gold); }
+
+/* ==================== Talk to Astrologer Section ==================== */
+.astro-section {
+  padding: 1.2rem 1.35rem 1.3rem;
+  margin-bottom: 1.3rem;
+  border-top: 3px solid var(--indigo);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--indigo-soft) 30%, var(--surface)) 0%, var(--surface) 110px);
+  box-shadow: var(--shadow-md);
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.astro-section.is-speaking {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.astro-section.is-listening {
+  border-color: color-mix(in srgb, var(--sage) 65%, transparent);
+  box-shadow: 0 0 0 3px var(--sage-soft);
+}
+
+.astro-section.is-thinking {
+  border-color: color-mix(in srgb, var(--gold) 65%, transparent);
+  box-shadow: 0 0 0 3px var(--gold-soft);
+}
+
+.astro-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.95rem;
+}
+
+.astro-sec-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.78rem;
+  min-width: 0;
+}
+
+.astro-avatar-wrap {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+}
+
+.astro-avatar-img {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  mix-blend-mode: multiply;
+}
+
+[data-theme='dark'] .astro-avatar-img {
+  filter: invert(0.86) sepia(0.28) saturate(1.15) hue-rotate(340deg);
+  mix-blend-mode: screen;
+}
+
+.astro-online-dot {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--sage);
+  border: 2px solid var(--surface);
+}
+
+.astro-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.astro-sec-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.24rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.astro-live-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 0.16rem 0.52rem;
+  border-radius: 999px;
+  background: var(--sage-soft);
+  color: var(--sage);
+  border: 1px solid color-mix(in srgb, var(--sage) 28%, transparent);
+}
+
+.astro-sec-sub {
+  margin: 0.14rem 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.astro-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+/* Chat vs Call Mode Cards */
+.astro-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.8rem;
+}
+
+.astro-mode-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.82rem 1rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--transition), background var(--transition), transform var(--transition), box-shadow var(--transition);
+}
+
+.astro-mode-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.astro-mode-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.astro-mode-card.is-chat .astro-mode-icon {
+  background: var(--indigo-soft);
+  color: var(--indigo);
+}
+
+.astro-mode-card.is-call .astro-mode-icon {
+  background: var(--sage-soft);
+  color: var(--sage);
+}
+
+.astro-mode-card.is-chat.is-active {
+  border-color: var(--indigo);
+  background: linear-gradient(135deg, var(--indigo-soft) 0%, var(--surface) 75%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--indigo) 18%, transparent);
+}
+
+.astro-mode-card.is-call.is-active {
+  border-color: var(--sage);
+  background: linear-gradient(135deg, var(--sage-soft) 0%, var(--surface) 75%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sage) 18%, transparent);
+}
+
+.astro-mode-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  min-width: 0;
+}
+
+.astro-mode-copy strong {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.astro-mode-copy span {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+/* One-Time Voice Pack Bar */
+.voice-pack-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  flex-wrap: wrap;
+  padding: 0.62rem 0.85rem;
+  margin-bottom: 0.8rem;
+  border-radius: var(--radius-md);
+  background: var(--gold-soft);
+  border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
+}
+
+.voice-pack-bar.is-ready {
+  background: var(--sage-soft);
+  border-color: color-mix(in srgb, var(--sage) 28%, transparent);
+}
+
+.vp-info {
+  display: flex;
+  align-items: center;
+  gap: 0.58rem;
+  min-width: 0;
+}
+
+.vp-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--gold);
+  flex-shrink: 0;
+}
+
+.voice-pack-bar.is-ready .vp-dot {
+  background: var(--sage);
+}
+
+.vp-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.vp-copy strong {
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.vp-copy span {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.vp-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.vp-download-btn {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #fff;
+  font-weight: 600;
+}
+
+.vp-download-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--gold) 85%, #000);
+  border-color: color-mix(in srgb, var(--gold) 85%, #000);
+  color: #fff;
+}
+
+.voice-pack-bar.is-ready .vp-download-btn {
+  display: none;
+}
+
+.voice-pack-bar.is-ready #vpTestBtn {
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--sage) 40%, transparent);
+  color: var(--sage);
+  font-weight: 600;
+}
+
+.voice-pack-bar.is-ready #vpTestBtn:hover {
+  background: color-mix(in srgb, var(--sage) 10%, var(--surface));
+}
+
+.vp-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+}
+
+.vp-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold), var(--sage));
+  transition: width 180ms ease;
+}
+
+.astro-pane[hidden] { display: none; }
+
+/* Call Studio Card inside Call Pane */
+.call-studio-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.15rem 1.5rem;
+  flex-wrap: wrap;
+  padding: 1.25rem 1.35rem;
+  border-radius: var(--radius-md);
+  background:
+    radial-gradient(circle at 0% 50%, color-mix(in srgb, var(--sage-soft) 75%, transparent), transparent 55%),
+    var(--surface-elevated);
+  border: 1px solid color-mix(in srgb, var(--sage) 28%, var(--border));
+}
+
+.call-studio-left {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.call-studio-avatar {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 2.5px solid var(--sage);
+  box-shadow: 0 0 0 5px var(--sage-soft);
+}
+
+.call-studio-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: multiply;
+}
+
+[data-theme='dark'] .call-studio-avatar img {
+  filter: invert(0.86) sepia(0.28) saturate(1.15) hue-rotate(340deg);
+  mix-blend-mode: screen;
+}
+
+.call-studio-title {
+  margin: 0 0 0.2rem;
+  font-family: var(--font-serif);
+  font-size: 1.18rem;
+  font-weight: 700;
+}
+
+.call-studio-sub {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.call-studio-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+  margin-top: 0.55rem;
+}
+
+.cs-badge {
+  font-size: 0.71rem;
+  font-weight: 600;
+  padding: 0.18rem 0.58rem;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: var(--gold);
+  border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
+}
+
+.cs-badge.is-sage {
+  background: var(--sage-soft);
+  color: var(--sage);
+  border-color: color-mix(in srgb, var(--sage) 28%, transparent);
+}
+
+.cs-badge.is-indigo {
+  background: var(--indigo-soft);
+  color: var(--indigo);
+  border-color: color-mix(in srgb, var(--indigo) 28%, transparent);
+}
+
+.call-studio-right {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 240px;
+  flex: 0 1 280px;
+}
+
+.call-voice-field select {
+  width: 100%;
+  height: 40px;
+  padding: 0 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 0.84rem;
+}
+
+.call-studio-cta {
+  height: 44px;
+  width: 100%;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, var(--sage) 0%, #248a5f 100%);
+  border-color: var(--sage);
+  box-shadow: 0 6px 18px -6px rgba(30, 115, 80, 0.52);
+}
+
+.call-studio-cta:hover:not(:disabled) {
+  background: linear-gradient(135deg, #196143 0%, #1e7350 100%);
+  border-color: #196143;
+  color: #fff;
+}
+
+/* Composer refinements inside Talk to Astrologer */
+.astro-section .chat-panel {
+  margin-top: 0;
+}
+
+.astro-section .voice-ask-form {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.astro-section .voice-ask-form .btn {
+  height: 40px;
+}
+
+.astro-section .voice-ask-form input {
+  height: 40px;
+}
+
+.astro-section .chat-msg.is-agent .chat-avatar {
+  background: var(--indigo-soft);
+  color: var(--indigo);
+  border-color: color-mix(in srgb, var(--indigo) 30%, transparent);
+}
+
+.astro-section .chat-msg.is-user .chat-bubble {
+  background: var(--indigo);
+  border-color: var(--indigo);
+}
+
+.astro-section .voice-chip:hover {
+  border-color: var(--indigo);
+  color: var(--indigo);
+  background: var(--indigo-soft);
+}
+
+@media (max-width: 680px) {
+  .astro-section {
+    padding: 0.95rem 0.9rem 1rem;
+    margin-bottom: 1rem;
+  }
+  .astro-sec-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .astro-head-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .astro-head-actions .voice-lang-toggle {
+    flex: 1;
+    justify-content: center;
+  }
+  .astro-head-actions .voice-lang-toggle button {
+    flex: 1;
+  }
+  .astro-mode-grid {
+    gap: 0.52rem;
+  }
+  .astro-mode-card {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0.68rem 0.72rem;
+    gap: 0.42rem;
+  }
+  .astro-mode-icon {
+    width: 34px;
+    height: 34px;
+  }
+  .astro-mode-copy strong {
+    font-size: 0.84rem;
+  }
+  .astro-mode-copy span {
+    font-size: 0.7rem;
+    line-height: 1.3;
+  }
+  .voice-pack-bar {
+    padding: 0.58rem 0.72rem;
+  }
+  .vp-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .call-studio-card {
+    padding: 1rem 0.92rem;
+  }
+  .call-studio-left {
+    flex-direction: column;
+    text-align: center;
+  }
+  .call-studio-badges {
+    justify-content: center;
+  }
+  .call-studio-right {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+  .mic-label-hide,
+  .autospeak-label-hide {
+    display: none;
+  }
+  .astro-section .voice-mic-btn,
+  .astro-section .voice-autospeak-btn {
+    padding: 0 0.62rem;
+    flex-shrink: 0;
+  }
+  .astro-section .chat-clear-btn {
+    padding: 0 0.48rem;
+  }
+  .astro-section .voice-ask-form {
+    gap: 0.35rem;
+  }
+  .astro-section .voice-ask-form input {
+    font-size: 0.84rem;
+    padding: 0 0.62rem;
+  }
+  .astro-section .voice-ask-form button[type='submit'] {
+    padding: 0 0.72rem;
+  }
+}
+
 

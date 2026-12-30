@@ -37,6 +37,8 @@ import {
   GEMINI_MODELS,
   TTS_VOICES,
   DEFAULT_TTS_VOICE,
+  downloadVoicePack,
+  isVoicePackCached,
   getAIConfig,
   saveAIConfig,
   clearAIConfig,
@@ -137,20 +139,29 @@ const I18N = {
     yes: 'Yes',
     yrs: 'yrs',
     days: 'days',
-    voiceHeading: 'Acharya Astrocgen · Call & Chat',
-    voiceReady: 'Ready · Local Voice & Real-Time Chat',
+    voiceHeading: 'Talk to Astrologer',
+    voiceReady: 'Ready · Hindi & English · Low-CPU Local Voice',
     voiceSpeaking: 'Speaking…',
     voiceListening: 'Listening…',
-    voiceCall: 'Voice Call',
-    voiceInCall: 'In Call',
-    voiceAsk: 'Ask by Voice',
+    voiceCall: 'Start Voice Call',
+    voiceInCall: 'Open Active Call',
+    voiceAsk: 'Mic',
     voiceStop: 'Stop',
-    voiceAuto: 'Auto Voice',
+    voiceAuto: 'Auto',
     voiceSettings: 'Settings',
     voiceSend: 'Send',
     voiceClear: 'Clear',
-    chatEmptyTitle: 'Talk live on a Voice Call or chat in real time about your Kundali.',
-    chatEmptySub: '100% local in-browser voice · Offline after 1-time download · No API key needed for voice.',
+    modeChatTitle: 'Chat with Astrologer',
+    modeChatDesc: 'Real-time Kundali answers & audio replay',
+    modeCallTitle: 'Call Astrologer',
+    modeCallDesc: 'Live voice conversation on your chart',
+    callStudioTitle: 'Live Voice Consultation',
+    callStudioSub: 'Speak naturally with Acharya Astrocgen in Hindi or English. Your chart highlights live as he talks.',
+    callVoiceSelectLabel: 'Voice (Hindi & English)',
+    csFeature1: 'Hands-free Listening',
+    csFeature2: 'Live Chart Sync',
+    chatEmptyTitle: 'Ask Acharya Astrocgen anything about your Kundali.',
+    chatEmptySub: 'Instant replies in Hindi & English · Works offline with the one-time local voice pack.',
     voiceYou: 'You',
     voiceAgent: 'Acharya Astrocgen',
     quickQ: [
@@ -249,20 +260,29 @@ const I18N = {
     yes: 'हाँ',
     yrs: 'वर्ष',
     days: 'दिन',
-    voiceHeading: 'आचार्य Astrocgen · कॉल व चैट',
-    voiceReady: 'तैयार · लोकल आवाज़ व लाइव चैट',
+    voiceHeading: 'आचार्य से बात करें',
+    voiceReady: 'तैयार · हिंदी व अंग्रेज़ी · लोकल लो-CPU आवाज़',
     voiceSpeaking: 'बोल रहा है…',
     voiceListening: 'सुन रहा है…',
-    voiceCall: 'वॉइस कॉल',
-    voiceInCall: 'कॉल चालू',
-    voiceAsk: 'बोलकर पूछें',
+    voiceCall: 'वॉइस कॉल शुरू करें',
+    voiceInCall: 'चालू कॉल खोलें',
+    voiceAsk: 'माइक',
     voiceStop: 'रोकें',
-    voiceAuto: 'ऑटो आवाज़',
+    voiceAuto: 'ऑटो',
     voiceSettings: 'सेटिंग्स',
     voiceSend: 'भेजें',
     voiceClear: 'साफ़ करें',
-    chatEmptyTitle: 'वॉइस कॉल पर लाइव बात करें या अपनी कुण्डली के बारे में रियल-टाइम चैट करें।',
-    chatEmptySub: '100% लोकल ब्राउज़र आवाज़ · 1 बार डाउनलोड के बाद ऑफलाइन · आवाज़ के लिए API key नहीं चाहिए।',
+    modeChatTitle: 'चैट पर बात करें',
+    modeChatDesc: 'कुण्डली के सवाल व जवाब तुरंत और ऑडियो सहित',
+    modeCallTitle: 'कॉल पर बात करें',
+    modeCallDesc: 'अपनी कुण्डली पर लाइव वॉइस बातचीत',
+    callStudioTitle: 'लाइव वॉइस परामर्श',
+    callStudioSub: 'आचार्य Astrocgen से हिंदी या अंग्रेज़ी में सहज बात करें। बोलते समय आपकी कुण्डली का भाव लाइव हाइलाइट होगा।',
+    callVoiceSelectLabel: 'आवाज़ (हिंदी व अंग्रेज़ी)',
+    csFeature1: 'हैंड्स-फ्री सुनना',
+    csFeature2: 'लाइव चार्ट हाइलाइट',
+    chatEmptyTitle: 'अपनी कुण्डली के बारे में आचार्य Astrocgen से कुछ भी पूछें।',
+    chatEmptySub: 'हिंदी व अंग्रेज़ी में तुरंत जवाब · एक बार डाउनलोड के बाद ऑफलाइन आवाज़।',
     voiceYou: 'आप',
     voiceAgent: 'आचार्य Astrocgen',
     quickQ: [
@@ -276,21 +296,13 @@ const I18N = {
   },
 };
 
-const HINGLISH_QUICK_Q = [
-  'Mera nature aur life kaisi hai? Simple words mein batao',
-  'Mera career aur job growth kaisi rahegi?',
-  'Shaadi aur life partner ke baare mein batao (D9)',
-  'Kya Mangal Dosha hai? Easy upay batao',
-  'Abhi ka time aur next 2 years kaise rahenge?',
-  'Money, luck aur strongest planets kaun se hain?',
-];
-
 const STORAGE_KEY_VOICE_LANG = 'astrocgen_voice_lang_v1';
 const STORAGE_KEY_AUTO_SPEAK = 'astrocgen_auto_speak_v1';
 
 const state = {
   lang: 'en',
   voiceLang: 'en',
+  astroMode: 'chat',
   autoSpeak: false,
   callMinimized: false,
   chatMessages: [],
@@ -368,15 +380,13 @@ function showToast(msg) {
 
 // ==================== Language ====================
 function applyVoiceLanguage(vLang, { resetCard = true } = {}) {
-  const mode = vLang === 'hi' ? 'hi' : vLang === 'hinglish' ? 'hinglish' : 'en';
+  const mode = vLang === 'hi' ? 'hi' : 'en';
   state.voiceLang = mode;
   localStorage.setItem(STORAGE_KEY_VOICE_LANG, mode);
 
   document.getElementById('voiceLangEn')?.classList.toggle('is-active', mode === 'en');
-  document.getElementById('voiceLangHinglish')?.classList.toggle('is-active', mode === 'hinglish');
   document.getElementById('voiceLangHi')?.classList.toggle('is-active', mode === 'hi');
   document.getElementById('callLangEn')?.classList.toggle('is-active', mode === 'en');
-  document.getElementById('callLangHinglish')?.classList.toggle('is-active', mode === 'hinglish');
   document.getElementById('callLangHi')?.classList.toggle('is-active', mode === 'hi');
 
   if (typeof voiceAgent !== 'undefined') {
@@ -391,27 +401,25 @@ function applyVoiceLanguage(vLang, { resetCard = true } = {}) {
   if (vti) {
     vti.placeholder = mode === 'hi'
       ? 'कोई भी सवाल लिखें (जैसे शादी, करियर, मंगल दोष)…'
-      : mode === 'hinglish'
-        ? 'Apna koi bhi question likhein (e.g. shaadi, career, Mangal dosha)…'
-        : 'Type any Kundali question (e.g. career, marriage, Mangal dosha)…';
+      : 'Type any Kundali question (e.g. career, marriage, Mangal dosha)…';
   }
   const cti = document.getElementById('callTypeInput');
   if (cti) {
     cti.placeholder = mode === 'hi'
       ? 'बोल नहीं सकते? कॉल के दौरान यहाँ लिखें…'
-      : mode === 'hinglish'
-        ? 'Bol nahi sakte? Call ke dauran yahan likhein…'
-        : "Can't talk? Type here during the call…";
+      : "Can't talk? Type here during the call…";
   }
   const vsb = document.getElementById('voiceSendBtn');
-  if (vsb) vsb.textContent = mode === 'hi' ? 'भेजें' : mode === 'hinglish' ? 'Bhejein' : 'Send';
+  if (vsb) vsb.textContent = mode === 'hi' ? 'भेजें' : 'Send';
   const clr = document.getElementById('chatClearBtn');
-  if (clr) clr.textContent = mode === 'hi' ? 'साफ़ करें' : 'Clear';
+  if (clr) clr.textContent = mode === 'hi' ? 'साफ़' : 'Clear';
 
   const vst = document.getElementById('voiceStatus');
   if (vst && (typeof voiceAgent === 'undefined' || (!voiceAgent.speaking && !voiceAgent.listening && !voiceAgent.isCallActive()))) {
     vst.textContent = getVoiceReadyLabel();
   }
+  populateVoiceSelects();
+  refreshVoicePackUi();
   renderVoiceQuickChips();
 }
 
@@ -462,10 +470,24 @@ function applyLanguage(lang, syncVoice = true) {
   if (vauto) vauto.textContent = t('voiceAuto');
   const vset = document.getElementById('aiBtnLabel');
   if (vset) vset.textContent = t('voiceSettings');
-  const ceTitle = document.getElementById('chatEmptyTitle');
-  if (ceTitle) ceTitle.textContent = t('chatEmptyTitle');
-  const ceSub = document.getElementById('chatEmptySub');
-  if (ceSub) ceSub.textContent = t('chatEmptySub');
+
+  const mapText = {
+    modeChatTitle: 'modeChatTitle',
+    modeChatDesc: 'modeChatDesc',
+    modeCallTitle: 'modeCallTitle',
+    modeCallDesc: 'modeCallDesc',
+    callStudioTitle: 'callStudioTitle',
+    callStudioSub: 'callStudioSub',
+    callVoiceSelectLabel: 'callVoiceSelectLabel',
+    csFeature1: 'csFeature1',
+    csFeature2: 'csFeature2',
+    chatEmptyTitle: 'chatEmptyTitle',
+    chatEmptySub: 'chatEmptySub',
+  };
+  for (const [id, key] of Object.entries(mapText)) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = t(key);
+  }
 
   if (syncVoice) applyVoiceLanguage(state.lang);
   else applyVoiceLanguage(state.voiceLang, { resetCard: false });
@@ -474,17 +496,140 @@ function applyLanguage(lang, syncVoice = true) {
   if (state.chart) {
     updateSummaryBanner(state.chart);
     updateSummaryStrip(state.chart);
+    updateCallStudioBadge(state.chart);
     renderActiveTab();
   }
 }
 
-// ==================== Real-Time Voice Call & Chat ====================
+// ==================== Talk to Astrologer (Chat, Call & Voice Pack) ====================
+function switchAstroMode(mode) {
+  const next = mode === 'call' ? 'call' : 'chat';
+  state.astroMode = next;
+  const chatBtn = document.getElementById('modeChatBtn');
+  const callBtn = document.getElementById('modeCallBtn');
+  const chatPane = document.getElementById('astroChatPane');
+  const callPane = document.getElementById('astroCallPane');
+
+  chatBtn?.classList.toggle('is-active', next === 'chat');
+  chatBtn?.setAttribute('aria-selected', String(next === 'chat'));
+  callBtn?.classList.toggle('is-active', next === 'call');
+  callBtn?.setAttribute('aria-selected', String(next === 'call'));
+
+  if (chatPane) chatPane.hidden = next !== 'chat';
+  if (callPane) callPane.hidden = next !== 'call';
+}
+
+function populateVoiceSelects() {
+  const cfg = getAIConfig();
+  const useHi = state.lang === 'hi';
+  const html = TTS_VOICES.map((v) =>
+    `<option value="${v.id}">${escapeHtml(useHi && v.labelHi ? v.labelHi : v.label)}</option>`
+  ).join('');
+  for (const id of ['aiVoiceSelect', 'callVoiceSelect']) {
+    const sel = document.getElementById(id);
+    if (!sel) continue;
+    sel.innerHTML = html;
+    sel.value = TTS_VOICES.some((v) => v.id === cfg.ttsVoice) ? cfg.ttsVoice : DEFAULT_TTS_VOICE;
+  }
+}
+
+function updateCallStudioBadge(chart) {
+  const el = document.getElementById('csChartBadge');
+  if (!el || !chart) return;
+  const lag = sShort(chart.lagna.sign);
+  const moon = sShort(chart.planets.Moon.sign);
+  el.textContent = state.lang === 'hi'
+    ? `${lag} लग्न · ${moon} राशि`
+    : `${lag} Lagna · ${moon} Moon`;
+}
+
+let _voicePackBusy = false;
+async function refreshVoicePackUi() {
+  if (_voicePackBusy) return;
+  const bar = document.getElementById('voicePackBar');
+  const title = document.getElementById('vpTitle');
+  const sub = document.getElementById('vpSub');
+  const dlBtn = document.getElementById('vpDownloadBtn');
+  const testBtn = document.getElementById('vpTestBtn');
+  const track = document.getElementById('vpProgressTrack');
+  if (!bar || !title || !sub) return;
+
+  const cached = await isVoicePackCached();
+  bar.classList.toggle('is-ready', cached);
+  if (track) track.hidden = true;
+  if (dlBtn) {
+    dlBtn.disabled = false;
+    dlBtn.textContent = state.lang === 'hi' ? 'एक बार डाउनलोड करें' : 'Download Once';
+  }
+  if (testBtn) {
+    testBtn.hidden = !cached;
+    testBtn.textContent = state.lang === 'hi' ? 'आवाज़ सुनें' : 'Test Voice';
+  }
+
+  if (cached) {
+    title.textContent = state.lang === 'hi'
+      ? 'लोकल आवाज़ तैयार (ऑफलाइन उपलब्ध)'
+      : 'Offline Voice Ready · Hindi & English';
+    sub.textContent = state.lang === 'hi'
+      ? '8.5 MB हल्का न्यूरल मॉडल · लो-CPU डिवाइस पर तेज़ · 24 kHz'
+      : 'Ultra-light 8.5 MB model cached on device · Fast on low-CPU · 24 kHz';
+  } else {
+    title.textContent = state.lang === 'hi'
+      ? 'लोकल वॉइस पैक · हिंदी व अंग्रेज़ी'
+      : 'Local Voice Pack · Hindi & English';
+    sub.textContent = state.lang === 'hi'
+      ? 'सिर्फ एक बार ~8.5 MB आवाज़ + ~18 MB भाषा डेटा · बिना API key ऑफलाइन'
+      : 'One-time ~8.5 MB voice + ~18 MB language data · Offline & low-CPU';
+  }
+}
+
+async function handleDownloadVoicePack() {
+  if (_voicePackBusy) return;
+  _voicePackBusy = true;
+  const dlBtn = document.getElementById('vpDownloadBtn');
+  const title = document.getElementById('vpTitle');
+  const sub = document.getElementById('vpSub');
+  const track = document.getElementById('vpProgressTrack');
+  const fill = document.getElementById('vpProgressFill');
+
+  if (dlBtn) {
+    dlBtn.disabled = true;
+    dlBtn.textContent = state.lang === 'hi' ? 'डाउनलोड…' : 'Downloading…';
+  }
+  if (track) track.hidden = false;
+  if (fill) fill.style.width = '4%';
+
+  try {
+    await downloadVoicePack((info) => {
+      const pct = info?.percent || 0;
+      if (fill) fill.style.width = `${Math.max(4, pct)}%`;
+      if (title) {
+        title.textContent = state.lang === 'hi'
+          ? `लोकल आवाज़ डाउनलोड हो रही है… ${pct}%`
+          : `Downloading local voice pack… ${pct}%`;
+      }
+      if (sub && info?.label) sub.textContent = info.label;
+    });
+    _voicePackBusy = false;
+    await refreshVoicePackUi();
+    voiceAgent.warmUpThinkingCue();
+    showToast(state.lang === 'hi' ? 'लोकल आवाज़ तैयार! अब ऑफलाइन भी चलेगी।' : 'Local voice ready for offline use!');
+  } catch (err) {
+    _voicePackBusy = false;
+    if (track) track.hidden = true;
+    if (dlBtn) {
+      dlBtn.disabled = false;
+      dlBtn.textContent = state.lang === 'hi' ? 'फिर कोशिश करें' : 'Retry Download';
+    }
+    if (sub) sub.textContent = `Download error: ${err?.message || 'Check internet'}`;
+    showToast(`Voice download failed: ${err?.message || 'Error'}`);
+  }
+}
+
 function renderVoiceQuickChips() {
   const row = document.getElementById('voiceQuickRow');
   if (!row) return;
-  const questions = state.voiceLang === 'hinglish'
-    ? HINGLISH_QUICK_Q
-    : (state.voiceLang === 'hi' ? I18N.hi.quickQ : I18N.en.quickQ);
+  const questions = state.voiceLang === 'hi' ? I18N.hi.quickQ : I18N.en.quickQ;
   row.innerHTML = questions.map((q) =>
     `<button type="button" class="voice-chip" data-quick-q="${escapeHtml(q)}">${escapeHtml(q)}</button>`
   ).join('');
@@ -542,13 +687,12 @@ function applyVoiceHighlight({ house = null, planet = null, chartKey = 'd1' } = 
 
 function getVoiceReadyLabel() {
   const cfg = getAIConfig();
-  const modeTag = state.voiceLang === 'hinglish' ? ' · Hinglish' : '';
   if (cfg.apiKey) {
     return state.lang === 'hi'
-      ? `AI चैट व लोकल आवाज़ तैयार${modeTag}`
-      : `AI Chat & Local Voice Ready${modeTag}`;
+      ? 'AI चैट व लोकल आवाज़ तैयार'
+      : 'AI Chat & Local Low-CPU Voice Ready';
   }
-  return state.voiceLang === 'hinglish' ? 'Ready · Hinglish · Local Voice' : t('voiceReady');
+  return t('voiceReady');
 }
 
 function updateAiBadge() {
@@ -749,16 +893,16 @@ function handleChatEvent({ type, msg }) {
 
 function callStateLabel(cs, voiceName, msg) {
   const mode = state.voiceLang;
-  if (cs === 'connecting') return mode === 'hi' ? 'कॉल जुड़ रही है…' : mode === 'hinglish' ? 'Call connect ho rahi hai…' : 'Connecting…';
-  if (cs === 'listening') return mode === 'hi' ? 'सुन रहा हूँ… बोलिए' : mode === 'hinglish' ? 'Sun raha hoon… boliye' : 'Listening… speak now';
-  if (cs === 'thinking') return mode === 'hi' ? 'कुण्डली देख रहा हूँ…' : mode === 'hinglish' ? 'Kundali dekh raha hoon…' : 'Checking your Kundali…';
+  if (cs === 'connecting') return mode === 'hi' ? 'कॉल जुड़ रही है…' : 'Connecting…';
+  if (cs === 'listening') return mode === 'hi' ? 'सुन रहा हूँ… बोलिए' : 'Listening… speak now';
+  if (cs === 'thinking') return mode === 'hi' ? 'कुण्डली देख रहा हूँ…' : 'Checking your Kundali…';
   if (cs === 'synthesizing') return msg || (mode === 'hi' ? 'लोकल आवाज़ तैयार हो रही है…' : 'Preparing local voice…');
   if (cs === 'speaking') {
-    const base = mode === 'hi' ? 'आचार्य बोल रहे हैं…' : mode === 'hinglish' ? 'Acharya bol rahe hain…' : 'Acharya speaking…';
+    const base = mode === 'hi' ? 'आचार्य बोल रहे हैं…' : 'Acharya speaking…';
     return voiceName ? `${base} (${voiceName})` : base;
   }
-  if (cs === 'muted') return mode === 'hi' ? 'माइक म्यूट है' : mode === 'hinglish' ? 'Mic muted hai' : 'Mic muted';
-  if (cs === 'ready') return msg || (mode === 'hi' ? 'Speak दबाकर बोलें या टाइप करें' : mode === 'hinglish' ? 'Speak dabakar bolein ya type karein' : 'Tap Speak to talk or type below');
+  if (cs === 'muted') return mode === 'hi' ? 'माइक म्यूट है' : 'Mic muted';
+  if (cs === 'ready') return msg || (mode === 'hi' ? 'Speak दबाकर बोलें या टाइप करें' : 'Tap Speak to talk or type below');
   if (cs === 'error') return msg || 'Voice error';
   return mode === 'hi' ? 'कॉल समाप्त' : 'Call ended';
 }
@@ -847,7 +991,7 @@ function syncCallUi(info) {
 
 const voiceAgent = new VoiceKundaliAgent({
   onStateChange: ({ status, source, voiceName, message, msgId }) => {
-    const bar = document.getElementById('voiceAgentBar');
+    const bar = document.getElementById('astrologerSection');
     const statusEl = document.getElementById('voiceStatus');
     const stopBtn = document.getElementById('voiceStopBtn');
     const askBtn = document.getElementById('voiceAskBtn');
@@ -879,7 +1023,10 @@ const voiceAgent = new VoiceKundaliAgent({
       statusEl.textContent = source === 'local-tts' && voiceName ? `${base} (${voiceName})` : base;
     } else if (status === 'listening') statusEl.textContent = t('voiceListening');
     else if (status === 'unsupported' || status === 'error') statusEl.textContent = message || getVoiceReadyLabel();
-    else statusEl.textContent = getVoiceReadyLabel();
+    else {
+      statusEl.textContent = getVoiceReadyLabel();
+      refreshVoicePackUi();
+    }
   },
   onChatEvent: handleChatEvent,
   onCallChange: syncCallUi,
@@ -1088,6 +1235,7 @@ async function runCalculation(profile) {
 
     updateSummaryBanner(chart);
     updateSummaryStrip(chart);
+    updateCallStudioBadge(chart);
     renderActiveTab();
   } catch (err) {
     errEl.textContent = err?.message || 'Unable to generate Kundali.';
@@ -1948,11 +2096,36 @@ function init() {
     voiceAgent.warmUpThinkingCue();
   };
   document.getElementById('voiceLangEn')?.addEventListener('click', () => switchLang('en'));
-  document.getElementById('voiceLangHinglish')?.addEventListener('click', () => switchLang('hinglish'));
   document.getElementById('voiceLangHi')?.addEventListener('click', () => switchLang('hi'));
   document.getElementById('callLangEn')?.addEventListener('click', () => switchLang('en'));
-  document.getElementById('callLangHinglish')?.addEventListener('click', () => switchLang('hinglish'));
   document.getElementById('callLangHi')?.addEventListener('click', () => switchLang('hi'));
+
+  // Talk to Astrologer mode switcher (Chat vs Call)
+  document.getElementById('modeChatBtn')?.addEventListener('click', () => switchAstroMode('chat'));
+  document.getElementById('modeCallBtn')?.addEventListener('click', () => {
+    switchAstroMode('call');
+    if (state.chart) updateCallStudioBadge(state.chart);
+    refreshVoicePackUi();
+  });
+
+  // One-time local voice pack controls
+  document.getElementById('vpDownloadBtn')?.addEventListener('click', handleDownloadVoicePack);
+  document.getElementById('vpTestBtn')?.addEventListener('click', () => {
+    voiceAgent.cancelActiveTurn();
+    voiceAgent.unlockAudio();
+    const sample = state.voiceLang === 'hi'
+      ? 'नमस्ते! मैं आचार्य Astrocgen हूँ। आपकी लोकल आवाज़ पूरी तरह तैयार है।'
+      : 'Namaste! I am Acharya Astrocgen. Your local offline voice is ready.';
+    voiceAgent.speakFullWithBestVoice(sample, { chart: state.chart });
+  });
+
+  document.getElementById('callVoiceSelect')?.addEventListener('change', (e) => {
+    const cfg = getAIConfig();
+    const ttsVoice = e.target.value || DEFAULT_TTS_VOICE;
+    saveAIConfig({ apiKey: cfg.apiKey, model: cfg.model, ttsVoice });
+    populateVoiceSelects();
+    showToast(state.lang === 'hi' ? 'आवाज़ बदली गई' : 'Voice updated');
+  });
 
   document.getElementById('voiceTextInput')?.addEventListener('focus', () => {
     voiceAgent.warmUpThinkingCue();
@@ -1984,11 +2157,7 @@ function init() {
       (m) => `<option value="${m.id}">${escapeHtml(m.label)}</option>`
     ).join('');
   }
-  if (aiVoiceSelect) {
-    aiVoiceSelect.innerHTML = TTS_VOICES.map(
-      (v) => `<option value="${v.id}">${escapeHtml(v.label)}</option>`
-    ).join('');
-  }
+  populateVoiceSelects();
 
   function setAiTestMsg(msg, ok = true) {
     if (!aiTestStatus) return;
@@ -2001,7 +2170,7 @@ function init() {
     const cfg = getAIConfig();
     if (aiKeyInput) aiKeyInput.value = cfg.apiKey;
     if (aiModelSelect) aiModelSelect.value = cfg.model;
-    if (aiVoiceSelect) aiVoiceSelect.value = cfg.ttsVoice || DEFAULT_TTS_VOICE;
+    populateVoiceSelects();
     if (aiTestStatus) aiTestStatus.hidden = true;
     aiModal.hidden = false;
   });
@@ -2033,18 +2202,19 @@ function init() {
     const model = aiModelSelect?.value;
     const ttsVoice = aiVoiceSelect?.value || DEFAULT_TTS_VOICE;
     saveAIConfig({ apiKey: key, model, ttsVoice });
+    populateVoiceSelects();
     updateAiBadge();
     aiModal.hidden = true;
     voiceAgent.warmUpThinkingCue();
-    const vShort = ttsVoice === 'auto' ? 'Auto' : (ttsVoice.split('-')[1] || ttsVoice);
-    showToast(key ? `Saved (${model} · Local Voice: ${vShort})` : `Saved Local Voice: ${vShort}`);
+    showToast(key ? `Saved (${model})` : 'Local voice preferences saved');
   });
 
   document.getElementById('aiClearVoiceBtn')?.addEventListener('click', async () => {
     voiceAgent.stop();
     await clearLocalTtsCache();
-    setAiTestMsg('Cleared cached local voice models from browser storage.', true);
-    showToast('Cleared cached voice models');
+    await refreshVoicePackUi();
+    setAiTestMsg('Cleared cached local voice pack from browser storage.', true);
+    showToast('Cleared cached voice pack');
   });
 
   document.getElementById('aiClearBtn')?.addEventListener('click', () => {
@@ -2062,6 +2232,7 @@ function init() {
   });
 
   updateAiBadge();
+  refreshVoicePackUi();
   runCalculation(DEFAULT_PROFILE);
 }
 
