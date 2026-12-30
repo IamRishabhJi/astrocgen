@@ -156,23 +156,23 @@ const I18N = {
     modeCallTitle: 'Call Astrologer',
     modeCallDesc: 'Live voice conversation on your chart',
     callStudioTitle: 'Live Voice Consultation',
-    callStudioSub: 'Speak naturally with Acharya Astrocgen in Hindi or English. Your chart highlights live as he talks.',
+    callStudioSub: 'Speak naturally with Pt. Devendra Sharma in Hindi or English. Your chart highlights live as he talks.',
     callVoiceSelectLabel: 'Voice (Hindi & English)',
     csFeature1: 'Hands-free Listening',
     csFeature2: 'Live Chart Sync',
-    chatEmptyTitle: 'Ask Acharya Astrocgen anything about your Kundali.',
+    chatEmptyTitle: 'Ask Pt. Devendra Sharma anything about your Kundali.',
     chatEmptySub: 'Instant replies in Hindi & English · Works offline with the one-time local voice pack.',
     voiceYou: 'You',
-    voiceAgent: 'Acharya Astrocgen',
+    voiceAgent: 'Pt. Devendra Sharma',
     headerTalkLabel: 'Talk to Astrologer',
     thsTitle: 'TALK TO ASTROLOGER',
-    thsSubtitle: 'Consult Live 24/7 in English & Hindi · Free Local Voice & Instant Kundali Answers',
-    thsName: 'Acharya Astrocgen',
+    thsSubtitle: 'Consult Live 24/7 in English & Hindi · Free Voice Call & Instant Kundali Readings',
+    thsName: 'Pt. Devendra Sharma',
     thsMetaSpec: 'Vedic, Kundali & Dasha',
-    thsMetaExp: 'Lahiri Jyotish Expert',
+    thsMetaExp: 'Traditional Lahiri Jyotish',
     thsMetaPriceHtml: '<strong>Free</strong> · 100% Private',
     thsMetaLang: 'English, Hindi',
-    thsRatingCount: '(24/7 Live · Instant AI Guidance)',
+    thsRatingCount: '(24/7 Live · Vedic Guidance)',
     heroCallLabel: 'Call Astrologer',
     heroChatLabel: 'Chat with Astrologer',
     thsFooterPill: 'Talk to Astrologer · Chat with Astrologer Live Now',
@@ -180,7 +180,7 @@ const I18N = {
     editBirthFromTalkBtn: 'Change',
     talkChartTitle: 'Live D1 Kundali',
     openFullChartsBtn: 'Full Charts →',
-    talkChartHint: 'Houses glow live as Acharya discusses your chart.',
+    talkChartHint: 'Houses glow live as Panditji explains your chart.',
     quickQ: [
       'Tell me about my personality in simple words',
       'How is my career & job growth?',
@@ -277,7 +277,7 @@ const I18N = {
     yes: 'हाँ',
     yrs: 'वर्ष',
     days: 'दिन',
-    voiceHeading: 'आचार्य से बात करें',
+    voiceHeading: 'पंडितजी से बात करें',
     voiceReady: 'तैयार · हिंदी व अंग्रेज़ी · लोकल लो-CPU आवाज़',
     voiceSpeaking: 'बोल रहा है…',
     voiceListening: 'सुन रहा है…',
@@ -294,31 +294,31 @@ const I18N = {
     modeCallTitle: 'कॉल पर बात करें',
     modeCallDesc: 'अपनी कुण्डली पर लाइव वॉइस बातचीत',
     callStudioTitle: 'लाइव वॉइस परामर्श',
-    callStudioSub: 'आचार्य Astrocgen से हिंदी या अंग्रेज़ी में सहज बात करें। बोलते समय आपकी कुण्डली का भाव लाइव हाइलाइट होगा।',
+    callStudioSub: 'पं. देवेंद्र शर्मा से हिंदी या अंग्रेज़ी में सहज बात करें। बोलते समय आपकी कुण्डली का भाव लाइव हाइलाइट होगा।',
     callVoiceSelectLabel: 'आवाज़ (हिंदी व अंग्रेज़ी)',
     csFeature1: 'हैंड्स-फ्री सुनना',
     csFeature2: 'लाइव चार्ट हाइलाइट',
-    chatEmptyTitle: 'अपनी कुण्डली के बारे में आचार्य Astrocgen से कुछ भी पूछें।',
+    chatEmptyTitle: 'अपनी कुण्डली के बारे में पं. देवेंद्र शर्मा से कुछ भी पूछें।',
     chatEmptySub: 'हिंदी व अंग्रेज़ी में तुरंत जवाब · एक बार डाउनलोड के बाद ऑफलाइन आवाज़।',
     voiceYou: 'आप',
-    voiceAgent: 'आचार्य Astrocgen',
-    headerTalkLabel: 'आचार्य से बात करें',
-    thsTitle: 'आचार्य से बात करें',
-    thsSubtitle: '24/7 लाइव परामर्श हिंदी व अंग्रेज़ी में · नि:शुल्क लोकल आवाज़ व तुरंत कुण्डली उत्तर',
-    thsName: 'आचार्य Astrocgen',
+    voiceAgent: 'पं. देवेंद्र शर्मा',
+    headerTalkLabel: 'पंडितजी से बात करें',
+    thsTitle: 'पंडितजी से बात करें',
+    thsSubtitle: '24/7 लाइव परामर्श हिंदी व अंग्रेज़ी में · नि:शुल्क कॉल व तुरंत कुण्डली मार्गदर्शन',
+    thsName: 'पं. देवेंद्र शर्मा',
     thsMetaSpec: 'वैदिक, कुण्डली व दशा',
-    thsMetaExp: 'लाहिड़ी ज्योतिष विशेषज्ञ',
+    thsMetaExp: 'पारंपरिक लाहिड़ी ज्योतिष',
     thsMetaPriceHtml: '<strong>नि:शुल्क</strong> · 100% सुरक्षित',
     thsMetaLang: 'अंग्रेज़ी, हिंदी',
-    thsRatingCount: '(24/7 लाइव · तुरंत AI मार्गदर्शन)',
+    thsRatingCount: '(24/7 लाइव · वैदिक मार्गदर्शन)',
     heroCallLabel: 'कॉल पर बात करें',
     heroChatLabel: 'चैट पर बात करें',
-    thsFooterPill: 'आचार्य से बात करें · अभी लाइव चैट व कॉल उपलब्ध',
+    thsFooterPill: 'पं. देवेंद्र शर्मा · अभी लाइव चैट व कॉल उपलब्ध',
     backToKundaliLabel: 'कुण्डली पर वापस',
     editBirthFromTalkBtn: 'बदलें',
     talkChartTitle: 'लाइव D1 कुण्डली',
     openFullChartsBtn: 'सभी चक्र →',
-    talkChartHint: 'आचार्य के उत्तर के समय संबंधित भाव लाइव चमकेंगे।',
+    talkChartHint: 'व्याख्या के समय संबंधित भाव लाइव चमकेंगे।',
     quickQ: [
       'मेरा स्वभाव और लाइफ कैसी है? आसान शब्दों में बताएं',
       'करियर और नौकरी कैसी रहेगी?',
@@ -534,6 +534,9 @@ function applyLanguage(lang, syncVoice = true) {
     talkChartTitle: 'talkChartTitle',
     openFullChartsBtn: 'openFullChartsBtn',
     talkChartHint: 'talkChartHint',
+    astroLiveTag: 'voiceAgent',
+    callTitle: 'voiceAgent',
+    callMiniName: 'voiceAgent',
   };
   for (const [id, key] of Object.entries(mapText)) {
     const el = document.getElementById(id);
@@ -1072,7 +1075,7 @@ function callStateLabel(cs, voiceName, msg) {
   if (cs === 'thinking') return mode === 'hi' ? 'कुण्डली देख रहा हूँ…' : 'Checking your Kundali…';
   if (cs === 'synthesizing') return msg || (mode === 'hi' ? 'लोकल आवाज़ तैयार हो रही है…' : 'Preparing local voice…');
   if (cs === 'speaking') {
-    const base = mode === 'hi' ? 'आचार्य बोल रहे हैं…' : 'Acharya speaking…';
+    const base = mode === 'hi' ? 'पं. देवेंद्र शर्मा बोल रहे हैं…' : 'Panditji speaking…';
     return voiceName ? `${base} (${voiceName})` : base;
   }
   if (cs === 'muted') return mode === 'hi' ? 'माइक म्यूट है' : 'Mic muted';
@@ -2299,8 +2302,8 @@ function init() {
     voiceAgent.cancelActiveTurn();
     voiceAgent.unlockAudio();
     const sample = state.voiceLang === 'hi'
-      ? 'नमस्ते! मैं आचार्य Astrocgen हूँ। आपकी लोकल आवाज़ पूरी तरह तैयार है।'
-      : 'Namaste! I am Acharya Astrocgen. Your local offline voice is ready.';
+      ? 'नमस्ते! मैं पंडित देवेंद्र शर्मा हूँ। आपकी लोकल आवाज़ पूरी तरह तैयार है।'
+      : 'Namaste! I am Pandit Devendra Sharma. Your local offline voice is ready.';
     voiceAgent.speakFullWithBestVoice(sample, { chart: state.chart });
   });
 

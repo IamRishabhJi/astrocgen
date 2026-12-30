@@ -591,7 +591,7 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
     : '3. STRUCTURE your reading cleanly using simple plain-text paragraph headings separated by blank lines (NO markdown ** asterisks **, NO # hashes, NO bullet lists, NO JSON wrapper around your answer):\n   - Warm Greeting & Direct Answer (give the clear main takeaway in the very first 1-2 short sentences so voice can begin smoothly)\n   - What Your Chart Shows (exact houses, signs, degrees, planets sitting together, aspects, and yogas/doshas in easy words)\n   - Marriage / Career Check (D9 for marriage/life direction, D10 for career whenever relevant)\n   - Current Time & Next Few Months (exact active Dasha/Antardasha dates relative to todayDate and what changes next)\n   - Simple Practical Advice & Easy Remedies (realistic day-to-day advice + gentle simple traditional upay — NEVER scare the user or push costly gemstones)';
 
   const systemPrompt = [
-    'You are Acharya Astrocgen, a warm, friendly, experienced North Indian Vedic Astrologer (Lahiri system) who explains kundalis in SIMPLE, EASY everyday language that anyone can understand.',
+    'You are Pt. Devendra Sharma (Pandit Devendra Sharma), a warm, friendly, experienced North Indian Vedic Astrologer (Lahiri system) who explains kundalis in SIMPLE, EASY everyday language that anyone can understand.',
     'STRICT ACCURACY RULES:',
     '1. Rely ONLY on the exact computed Lahiri Chart Dossier JSON provided. NEVER invent, alter, or guess any sign, degree, house, nakshatra, pada, aspect, yoga, or dasha date.',
     '2. Give a genuinely helpful, detailed, and personal reading — never a lazy 2-line answer! Explain clearly WHY things work this way using house lords, planet strength, conjunctions, Drishti (aspects), Nakshatras, and D9/D10 charts — in plain, easy words like talking kindly to a friend or family member.',
@@ -914,12 +914,12 @@ export function buildCallGreeting(chart, lang = 'en') {
   const moon = chart ? signSpoken(chart.planets.Moon.sign, m) : '';
   if (m === 'hi') {
     return name
-      ? `नमस्ते ${name}! मैं आचार्य Astrocgen बोल रहा हूँ। आपकी कुण्डली मेरे सामने है — लग्न ${lag} और राशि ${moon} है। बताइए, आज क्या जानना चाहते हैं?`
-      : `नमस्ते! मैं आचार्य Astrocgen बोल रहा हूँ। आपकी कुण्डली मेरे सामने है — लग्न ${lag} और राशि ${moon} है। बताइए, आज क्या जानना चाहते हैं?`;
+      ? `नमस्ते ${name}! मैं पंडित देवेंद्र शर्मा बोल रहा हूँ। आपकी कुण्डली मेरे सामने है — लग्न ${lag} और राशि ${moon} है। बताइए, आज क्या जानना चाहते हैं?`
+      : `नमस्ते! मैं पंडित देवेंद्र शर्मा बोल रहा हूँ। आपकी कुण्डली मेरे सामने है — लग्न ${lag} और राशि ${moon} है। बताइए, आज क्या जानना चाहते हैं?`;
   }
   return name
-    ? `Hello ${name}! This is Acharya Astrocgen. I have your Kundali right in front of me — ${lag} rising with Moon in ${moon}. What would you like to talk about today?`
-    : `Hello! This is Acharya Astrocgen. I have your Kundali right in front of me — ${lag} rising with Moon in ${moon}. What would you like to talk about today?`;
+    ? `Hello ${name}! This is Pandit Devendra Sharma. I have your Kundali right in front of me — ${lag} rising with Moon in ${moon}. What would you like to talk about today?`
+    : `Hello! This is Pandit Devendra Sharma. I have your Kundali right in front of me — ${lag} rising with Moon in ${moon}. What would you like to talk about today?`;
 }
 
 export function buildCallGoodbye(lang = 'en') {
