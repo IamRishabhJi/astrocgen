@@ -92,16 +92,26 @@ export const DISPLAY_PLANET_ORDER = [
 ];
 
 export const PLANET_META = {
-  Lagna:   { sa: 'Lagna',   hi: 'लग्न',  abbr: 'As', hiAbbr: 'ल',  color: '#A93F1E', role: 'Ascendant',       roleHi: 'उदय राशि' },
-  Sun:     { sa: 'Surya',   hi: 'सूर्य',  abbr: 'Su', hiAbbr: 'सू', color: '#C25F16', role: 'Soul & Vitality', roleHi: 'आत्मा व तेज' },
-  Moon:    { sa: 'Chandra', hi: 'चन्द्र', abbr: 'Mo', hiAbbr: 'चं', color: '#355D82', role: 'Mind & Emotions', roleHi: 'मन व भावना' },
-  Mars:    { sa: 'Mangal',  hi: 'मंगल',  abbr: 'Ma', hiAbbr: 'मं', color: '#A83226', role: 'Energy & Courage',roleHi: 'ऊर्जा व पराक्रम' },
-  Mercury: { sa: 'Budha',   hi: 'बुध',   abbr: 'Me', hiAbbr: 'बु', color: '#276548', role: 'Intellect & Speech', roleHi: 'बुद्धि व वाणी' },
-  Jupiter: { sa: 'Guru',    hi: 'गुरु',  abbr: 'Ju', hiAbbr: 'गु', color: '#9A6F1F', role: 'Wisdom & Grace',  roleHi: 'ज्ञान व कृपा' },
-  Venus:   { sa: 'Shukra',  hi: 'शुक्र', abbr: 'Ve', hiAbbr: 'शु', color: '#7A4F63', role: 'Harmony & Arts',  roleHi: 'सौन्दर्य व सुख' },
-  Saturn:  { sa: 'Shani',   hi: 'शनि',   abbr: 'Sa', hiAbbr: 'श',  color: '#434E5E', role: 'Discipline & Karma', roleHi: 'कर्म व अनुशासन' },
-  Rahu:    { sa: 'Rahu',    hi: 'राहु',  abbr: 'Ra', hiAbbr: 'रा', color: '#5A4D42', role: 'North Lunar Node', roleHi: 'छाया ग्रह' },
-  Ketu:    { sa: 'Ketu',    hi: 'केतु',  abbr: 'Ke', hiAbbr: 'के', color: '#765836', role: 'South Lunar Node', roleHi: 'छाया ग्रह' },
+  Lagna:   { sa: 'Lagna',   hi: 'लग्न',  abbr: 'As', hiAbbr: 'ल',  color: '#D4441A', darkColor: '#FF8659', role: 'Ascendant',          roleHi: 'उदय राशि' },
+  Sun:     { sa: 'Surya',   hi: 'सूर्य',  abbr: 'Su', hiAbbr: 'सू', color: '#D95B00', darkColor: '#FF9B42', role: 'Soul & Vitality',    roleHi: 'आत्मा व तेज' },
+  Moon:    { sa: 'Chandra', hi: 'चन्द्र', abbr: 'Mo', hiAbbr: 'चं', color: '#1E5AA8', darkColor: '#74B5FF', role: 'Mind & Emotions',    roleHi: 'मन व भावना' },
+  Mars:    { sa: 'Mangal',  hi: 'मंगल',  abbr: 'Ma', hiAbbr: 'मं', color: '#C82333', darkColor: '#FF6B6B', role: 'Energy & Courage',   roleHi: 'ऊर्जा व पराक्रम' },
+  Mercury: { sa: 'Budha',   hi: 'बुध',   abbr: 'Me', hiAbbr: 'बु', color: '#138A4B', darkColor: '#4ADE80', role: 'Intellect & Speech', roleHi: 'बुद्धि व वाणी' },
+  Jupiter: { sa: 'Guru',    hi: 'गुरु',  abbr: 'Ju', hiAbbr: 'गु', color: '#B87900', darkColor: '#FACC15', role: 'Wisdom & Grace',     roleHi: 'ज्ञान व कृपा' },
+  Venus:   { sa: 'Shukra',  hi: 'शुक्र', abbr: 'Ve', hiAbbr: 'शु', color: '#B5267A', darkColor: '#F472B6', role: 'Harmony & Arts',     roleHi: 'सौन्दर्य व सुख' },
+  Saturn:  { sa: 'Shani',   hi: 'शनि',   abbr: 'Sa', hiAbbr: 'श',  color: '#3F4694', darkColor: '#98A6FF', role: 'Discipline & Karma', roleHi: 'कर्म व अनुशासन' },
+  Rahu:    { sa: 'Rahu',    hi: 'राहु',  abbr: 'Ra', hiAbbr: 'रा', color: '#5F4B8B', darkColor: '#C0A6FF', role: 'North Lunar Node',   roleHi: 'छाया ग्रह' },
+  Ketu:    { sa: 'Ketu',    hi: 'केतु',  abbr: 'Ke', hiAbbr: 'के', color: '#8C4F1E', darkColor: '#E5A36B', role: 'South Lunar Node',   roleHi: 'छाया ग्रह' },
+};
+
+// Classical Parashari / Surya Siddhanta combustion (Ast) orbs in degrees from Sun
+export const COMBUSTION_ORBS = {
+  Moon:    { direct: 12, retro: 12 },
+  Mars:    { direct: 17, retro: 17 },
+  Mercury: { direct: 14, retro: 12 },
+  Jupiter: { direct: 11, retro: 11 },
+  Venus:   { direct: 10, retro: 8 },
+  Saturn:  { direct: 15, retro: 15 },
 };
 
 // Classical Parashari dignities (sign indices 1..12)
@@ -133,9 +143,9 @@ export function getDignity(planet, sign) {
 
 export const DEFAULT_PROFILE = {
   id: 'default-kundali',
-  name: 'Sample Kundali',
-  date: '2007-11-09',
-  time: '15:26',
+  name: 'Rishabh',
+  date: '2006-08-29',
+  time: '19:46',
   city: 'Jalandhar',
   region: 'Punjab, India',
   lat: 31.3260,

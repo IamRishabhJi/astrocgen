@@ -92,6 +92,7 @@ const I18N = {
     d10Title: 'D10 · Dashamsa',
     legendLagna: 'Lagna',
     legendRetro: 'Vakri (Retro)',
+    legendCombust: 'Ast (Combust)',
     legendExalt: 'Uchcha (Exalted)',
     legendDebil: 'Neecha (Debilitated)',
     legendHint: 'Houses 1–12 are fixed in North Indian style; numbers mark Rashis (1 = Mesh … 12 = Meen).',
@@ -135,6 +136,8 @@ const I18N = {
     matrixHint: 'Ex = Uchcha · Ow = Swakshetra · Db = Neecha',
     themeCol: 'D1 Bhava Significance',
     retro: 'Vakri (R)',
+    alwaysRetro: 'Retro (Node)',
+    combust: 'Combust (Ast)',
     direct: 'Direct',
     yes: 'Yes',
     yrs: 'yrs',
@@ -230,6 +233,7 @@ const I18N = {
     d10Title: 'D10 · दशमांश कुण्डली',
     legendLagna: 'लग्न',
     legendRetro: 'वक्री',
+    legendCombust: 'अस्त',
     legendExalt: 'उच्च',
     legendDebil: 'नीच',
     legendHint: 'उत्तर भारतीय शैली में भाव 1–12 स्थिर रहते हैं; अंक राशि दर्शाते हैं (1 = मेष … 12 = मीन)।',
@@ -273,6 +277,8 @@ const I18N = {
     matrixHint: 'उच्च · स्वराशि · नीच स्थिति सहित',
     themeCol: 'D1 भाव कारकत्व',
     retro: 'वक्री (R)',
+    alwaysRetro: 'सदा वक्री',
+    combust: 'अस्त (C)',
     direct: 'मार्गी',
     yes: 'हाँ',
     yrs: 'वर्ष',
@@ -1509,7 +1515,7 @@ function renderInspectorBar(chart) {
       <div class="planet-chip-row inspector-chip-row-top">${chipList}</div>
       <div class="inspector-main">
         <div class="inspector-title-group">
-          <span class="graha-medallion" style="color:${meta.color};border-color:color-mix(in srgb, ${meta.color} 35%, transparent);background:color-mix(in srgb, ${meta.color} 10%, var(--surface));">
+          <span class="graha-medallion">
             ${getGrahaSvg(sel, 'medallion-svg')}
           </span>
           <div>
@@ -1517,6 +1523,8 @@ function renderInspectorBar(chart) {
             <div class="muted inspector-role">${escapeHtml(state.lang === 'hi' ? meta.roleHi : meta.role)}</div>
           </div>
           ${info.retrograde ? `<span class="badge badge-retro">${escapeHtml(t('retro'))}</span>` : ''}
+          ${info.alwaysRetrograde ? `<span class="badge badge-always-retro">${escapeHtml(t('alwaysRetro'))}</span>` : ''}
+          ${info.combust ? `<span class="badge badge-combust" title="${info.sunDistance?.toFixed(1)}° from Sun">${escapeHtml(t('combust'))}${info.sunDistance != null ? ` · ${info.sunDistance.toFixed(1)}°` : ''}</span>` : ''}
           ${info.dignity ? `<span class="badge badge-${info.dignity.key}">${escapeHtml(dignityLabel)}</span>` : ''}
           ${info.vargottama && sel !== 'Lagna' ? `<span class="badge badge-vargottama">${state.lang === 'hi' ? 'वर्गोत्तम' : 'Vargottama'}</span>` : ''}
         </div>
@@ -1537,7 +1545,14 @@ function renderHouseTable(chartObj, title, includeNakshatra = false, chartData =
   let rows = '';
   for (let h = 1; h <= 12; h++) {
     const occ = chartObj.houses[h];
-    const pStr = occ.length ? occ.map((n) => escapeHtml(pName(n))).join(' · ') : '<span class="muted">—</span>';
+    const pStr = occ.length
+      ? occ.map((n) => {
+          const meta = PLANET_META[n];
+          const pInfo = chartData?.planets?.[n];
+          const marks = pInfo ? `${pInfo.retrograde ? '*' : ''}${pInfo.combust ? '^' : ''}` : '';
+          return `<span class="pcl-item" style="--p-color:${meta?.color || 'inherit'};--p-color-dark:${meta?.darkColor || meta?.color || 'inherit'};">${escapeHtml(pName(n))}${marks}</span>`;
+        }).join(' · ')
+      : '<span class="muted">—</span>';
     const nakCell = includeNakshatra
       ? `<td class="muted" style="font-size:0.78rem;">${occ.length ? occ.map((n) => escapeHtml(nakName(chartData.planets[n].nakshatra.name))).join(' · ') : '—'}</td>`
       : '';
@@ -1570,6 +1585,12 @@ function renderHouseTable(chartObj, title, includeNakshatra = false, chartData =
 }
 
 function renderChartsView(chart) {
+  const colorLegendHtml = ['Lagna', ...DISPLAY_PLANET_ORDER].map((name) => {
+    const meta = PLANET_META[name];
+    const lbl = state.lang === 'hi' ? `${meta.hiAbbr} ${meta.hi}` : `${meta.abbr} ${meta.sa}`;
+    return `<span class="pcl-item" style="--p-color:${meta.color};--p-color-dark:${meta.darkColor || meta.color};"><span class="pcl-dot"></span>${escapeHtml(lbl)}</span>`;
+  }).join('');
+
   return `
     <section class="charts-layout">
       ${renderSingleChartCard(chart.charts.d1, chart, 'd1', t('d1Title'), 'D1')}
@@ -1580,17 +1601,20 @@ function renderChartsView(chart) {
     <div class="chart-legend-strip">
       <span><strong>${state.lang === 'hi' ? 'ल' : 'As'}</strong> ${escapeHtml(t('legendLagna'))}</span>
       <span><strong>*</strong> ${escapeHtml(t('legendRetro'))}</span>
+      <span><strong>^</strong> ${escapeHtml(t('legendCombust'))}</span>
       <span><strong>↑</strong> ${escapeHtml(t('legendExalt'))}</span>
       <span><strong>↓</strong> ${escapeHtml(t('legendDebil'))}</span>
       <span class="muted legend-note">${escapeHtml(t('legendHint'))}</span>
     </div>
 
+    <div class="planet-color-legend" aria-label="Planet colors">${colorLegendHtml}</div>
+
     ${renderInspectorBar(chart)}
 
     <section class="house-tables-grid">
       ${renderHouseTable(chart.charts.d1, t('d1Table'), true, chart)}
-      ${renderHouseTable(chart.charts.d9, t('d9Table'))}
-      ${renderHouseTable(chart.charts.d10, t('d10Table'))}
+      ${renderHouseTable(chart.charts.d9, t('d9Table'), false, chart)}
+      ${renderHouseTable(chart.charts.d10, t('d10Table'), false, chart)}
     </section>
   `;
 }
@@ -1603,6 +1627,8 @@ function renderPositionsView(chart) {
     const isSel = state.selectedPlanet === p.name ? 'is-selected-row' : '';
     const badges = [];
     if (p.retrograde) badges.push(`<span class="badge badge-retro">${escapeHtml(t('retro'))}</span>`);
+    if (p.alwaysRetrograde) badges.push(`<span class="badge badge-always-retro">${escapeHtml(t('alwaysRetro'))}</span>`);
+    if (p.combust) badges.push(`<span class="badge badge-combust" title="${p.sunDistance?.toFixed(1)}° from Sun">${escapeHtml(t('combust'))}${p.sunDistance != null ? ` ${p.sunDistance.toFixed(1)}°` : ''}</span>`);
     if (p.dignity) badges.push(`<span class="badge badge-${p.dignity.key}">${escapeHtml(state.lang === 'hi' ? p.dignity.labelHi : p.dignity.label)}</span>`);
     if (p.vargottama && p.name !== 'Lagna') badges.push(`<span class="badge badge-vargottama">${state.lang === 'hi' ? 'वर्गोत्तम' : 'Vargottama'}</span>`);
 
@@ -1610,11 +1636,11 @@ function renderPositionsView(chart) {
       <tr class="is-clickable ${isSel}" data-planet="${p.name}">
         <td>
           <div class="planet-cell">
-            <span class="graha-medallion sm" style="color:${meta.color};border-color:color-mix(in srgb, ${meta.color} 32%, transparent);background:color-mix(in srgb, ${meta.color} 10%, var(--surface));">
+            <span class="graha-medallion sm">
               ${getGrahaSvg(p.name, 'medallion-svg')}
             </span>
             <div>
-              <strong>${escapeHtml(pName(p.name))}</strong>
+              <strong class="pcl-item" style="--p-color:${meta.color};--p-color-dark:${meta.darkColor || meta.color};">${escapeHtml(pName(p.name))}</strong>
               <span class="planet-sa">${escapeHtml(pSub(p.name))}</span>
             </div>
           </div>
@@ -1833,6 +1859,7 @@ function renderDivisionalView(chart) {
     const info = name === 'Lagna' ? chart.lagna : chart.planets[name];
     const meta = PLANET_META[name];
     const d1Dig = info.dignity ? `<span class="badge badge-${info.dignity.key}">${escapeHtml(state.lang === 'hi' ? info.dignity.labelHi : info.dignity.short)}</span>` : '';
+    const d1State = `${info.retrograde ? `<span class="badge badge-retro">R</span>` : ''}${info.combust ? `<span class="badge badge-combust" title="${info.sunDistance?.toFixed(1)}° from Sun">C</span>` : ''}`;
     const d9Dig = info.d9Dignity ? `<span class="badge badge-${info.d9Dignity.key}">${escapeHtml(state.lang === 'hi' ? info.d9Dignity.labelHi : info.d9Dignity.short)}</span>` : '';
     const theme = state.lang === 'hi' ? HOUSE_SIGNIFICATIONS[info.house].hi : HOUSE_SIGNIFICATIONS[info.house].en;
 
@@ -1840,16 +1867,16 @@ function renderDivisionalView(chart) {
       <tr class="is-clickable ${state.selectedPlanet === name ? 'is-selected-row' : ''}" data-planet="${name}">
         <td>
           <div class="planet-cell">
-            <span class="graha-medallion sm" style="color:${meta.color};border-color:color-mix(in srgb, ${meta.color} 32%, transparent);background:color-mix(in srgb, ${meta.color} 10%, var(--surface));">
+            <span class="graha-medallion sm">
               ${getGrahaSvg(name, 'medallion-svg')}
             </span>
             <div>
-              <strong>${escapeHtml(pName(name))}</strong>
+              <strong class="pcl-item" style="--p-color:${meta.color};--p-color-dark:${meta.darkColor || meta.color};">${escapeHtml(pName(name))}</strong>
               <span class="planet-sa">${escapeHtml(pSub(name))}</span>
             </div>
           </div>
         </td>
-        <td class="mono cell-nowrap">${escapeHtml(sShort(info.sign))} <span class="muted">(H${info.house})</span> ${d1Dig}</td>
+        <td class="mono cell-nowrap">${escapeHtml(sShort(info.sign))} <span class="muted">(H${info.house})</span> ${d1Dig} ${d1State}</td>
         <td class="mono cell-nowrap">${escapeHtml(sShort(info.navamsa))} <span class="muted">(H${name === 'Lagna' ? 1 : info.d9House})</span> ${d9Dig}</td>
         <td class="mono cell-nowrap">${escapeHtml(sShort(info.d10))} <span class="muted">(H${name === 'Lagna' ? 1 : info.d10House})</span></td>
         <td class="cell-nowrap">${info.vargottama ? `<span class="badge badge-vargottama">${escapeHtml(t('yes'))}</span>` : '<span class="muted">—</span>'}</td>

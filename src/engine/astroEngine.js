@@ -7,6 +7,7 @@ import {
   PLANET_ORDER,
   PLANET_YEARS,
   DISPLAY_PLANET_ORDER,
+  COMBUSTION_ORBS,
   getDignity,
 } from './vedicConstants.js';
 import { resolveTzOffsetHours } from '../data/cities.js';
@@ -321,7 +322,8 @@ export async function calculateChart(profile) {
     const navamsa = getNavamsaSign(deg);
     const d10 = getD10Sign(deg);
     const isNode = name === 'Rahu';
-    const retrograde = !isNode && pos.longitudeSpeed < 0;
+    const isLuminary = name === 'Sun' || name === 'Moon';
+    const retrograde = !isNode && !isLuminary && pos.longitudeSpeed < 0;
 
     planets[name] = {
       name,
@@ -338,6 +340,10 @@ export async function calculateChart(profile) {
       padaSign: navamsa,
       speed: pos.longitudeSpeed,
       retrograde,
+      alwaysRetrograde: isNode,
+      combust: false,
+      sunDistance: null,
+      combustOrb: null,
       isNode,
       dignity: getDignity(name, sign),
       d9Dignity: getDignity(name, navamsa),
@@ -367,11 +373,34 @@ export async function calculateChart(profile) {
     padaSign: ketuNavamsa,
     speed: planets.Rahu.speed,
     retrograde: false,
+    alwaysRetrograde: true,
+    combust: false,
+    sunDistance: null,
+    combustOrb: null,
     isNode: true,
     dignity: getDignity('Ketu', ketuSign),
     d9Dignity: getDignity('Ketu', ketuNavamsa),
     vargottama: ketuSign === ketuNavamsa,
   };
+
+  // Classical Parashari / Surya Siddhanta combustion (Ast) from Sun
+  const sunDeg = planets.Sun.degree;
+  for (const name of DISPLAY_PLANET_ORDER) {
+    const p = planets[name];
+    const orbSpec = COMBUSTION_ORBS[name];
+    if (!orbSpec) {
+      p.combust = false;
+      p.sunDistance = name === 'Sun' ? 0 : null;
+      p.combustOrb = null;
+      continue;
+    }
+    const rawDiff = Math.abs(p.degree - sunDeg) % 360;
+    const dist = rawDiff > 180 ? 360 - rawDiff : rawDiff;
+    const orb = p.retrograde ? orbSpec.retro : orbSpec.direct;
+    p.sunDistance = dist;
+    p.combustOrb = orb;
+    p.combust = dist <= orb;
+  }
 
   const d1 = buildDivisionalChart(lagnaSign, planets, 'sign');
   const d9 = buildDivisionalChart(lagnaNavamsa, planets, 'navamsa');

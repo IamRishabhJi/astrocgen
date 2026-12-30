@@ -41,13 +41,17 @@ function escapeXml(str) {
 }
 
 function formatPlanetToken(name, chartData, chartKey, showDegrees = false, lang = 'en') {
-  const meta = PLANET_META[name] || { abbr: name.slice(0, 2), hiAbbr: name.slice(0, 2), sa: name, hi: name };
+  const meta = PLANET_META[name] || { abbr: name.slice(0, 2), hiAbbr: name.slice(0, 2), sa: name, hi: name, color: '#333', darkColor: '#eee' };
   const abbr = lang === 'hi' ? meta.hiAbbr : meta.abbr;
   if (name === 'Lagna') {
     const deg = showDegrees ? ` ${Math.floor(chartData.lagna.degInSign)}°` : '';
     const s = SIGN_NAMES[chartData.lagna.sign];
     return {
       text: `${abbr}${deg}`,
+      color: meta.color,
+      darkColor: meta.darkColor || meta.color,
+      isCombust: false,
+      isRetro: false,
       title: lang === 'hi'
         ? `लग्न · ${chartData.lagna.formattedDeg} · ${s.hi}`
         : `Lagna (Ascendant) · ${chartData.lagna.formattedDeg} · ${s.full}`,
@@ -55,17 +59,34 @@ function formatPlanetToken(name, chartData, chartKey, showDegrees = false, lang 
   }
   const p = chartData.planets[name];
   const retro = p.retrograde ? '*' : '';
+  const combustMark = p.combust ? '^' : '';
   const deg = showDegrees && chartKey === 'd1' ? ` ${Math.floor(p.degInSign)}°` : '';
   const dignityMark = p.dignity?.key === 'exalted' && chartKey === 'd1' ? '↑'
     : p.dignity?.key === 'debilitated' && chartKey === 'd1' ? '↓'
     : '';
   const signId = chartKey === 'd1' ? p.sign : chartKey === 'd9' ? p.navamsa : p.d10;
   const s = SIGN_NAMES[signId];
+  const retroTip = p.retrograde
+    ? (lang === 'hi' ? ' · वक्री' : ' · Retrograde')
+    : (p.alwaysRetrograde ? (lang === 'hi' ? ' · सदा वक्री (छाया ग्रह)' : ' · Always Retrograde (Node)') : '');
+  const combustTip = p.combust
+    ? (lang === 'hi'
+      ? ` · अस्त (सूर्य से ${p.sunDistance?.toFixed(1)}°)`
+      : ` · Combust (${p.sunDistance?.toFixed(1)}° from Sun)`)
+    : '';
+  const dignityTip = p.dignity && chartKey === 'd1'
+    ? (lang === 'hi' ? ` · ${p.dignity.labelHi}` : ` · ${p.dignity.label}`)
+    : '';
+
   return {
-    text: `${abbr}${retro}${dignityMark}${deg}`,
+    text: `${abbr}${retro}${combustMark}${dignityMark}${deg}`,
+    color: meta.color,
+    darkColor: meta.darkColor || meta.color,
+    isCombust: Boolean(p.combust),
+    isRetro: Boolean(p.retrograde),
     title: lang === 'hi'
-      ? `${meta.hi} · ${p.formattedDeg} · ${s.hi}${p.retrograde ? ' · वक्री' : ''}`
-      : `${name} (${meta.sa}) · ${p.formattedDeg} · ${s.full}${p.retrograde ? ' · Retrograde' : ''}`,
+      ? `${meta.hi} · ${p.formattedDeg} · ${s.hi}${dignityTip}${retroTip}${combustTip}`
+      : `${name} (${meta.sa}) · ${p.formattedDeg} · ${s.full}${dignityTip}${retroTip}${combustTip}`,
   };
 }
 
@@ -112,9 +133,9 @@ export function renderNorthIndianChart(chartObj, chartData, chartKey, options = 
       : (items.length === 1 ? 1 : 2);
     const actualCols = Math.max(1, Math.min(cols, items.length));
     const rows = Math.ceil(items.length / actualCols);
-    const colGap = isNarrow ? 38 : (showDegrees && chartKey === 'd1' ? 60 : 46);
-    const rowGap = isNarrow ? (showDegrees && chartKey === 'd1' ? 20 : 21) : 24;
-    const fontSize = isNarrow ? (items.length > 3 ? 11.5 : 13) : (showDegrees && chartKey === 'd1' ? 12 : 14);
+    const colGap = isNarrow ? 38 : (showDegrees && chartKey === 'd1' ? 62 : 48);
+    const rowGap = isNarrow ? (showDegrees && chartKey === 'd1' ? 20 : 22) : 25;
+    const fontSize = isNarrow ? (items.length > 3 ? 11.5 : 13) : (showDegrees && chartKey === 'd1' ? 11.8 : 13.8);
     const startY = pos.cy - ((rows - 1) * rowGap) / 2;
 
     let planetSvg = '';
@@ -128,12 +149,14 @@ export function renderNorthIndianChart(chartObj, chartData, chartKey, options = 
       const isSelected = selectedPlanet === item.name;
       const isLagna = item.name === 'Lagna';
       const fillClass = isSelected ? 'k-planet-selected' : isLagna ? 'k-planet-lagna' : 'k-planet-text';
-      const maxPillW = actualCols > 1 ? colGap - 4 : (showDegrees && chartKey === 'd1' ? 58 : 44);
-      const pillW = Math.min(showDegrees && chartKey === 'd1' ? 56 : 42, maxPillW);
+      const estW = Math.max(36, Math.round(item.text.length * (showDegrees && chartKey === 'd1' ? 7.4 : 8.8) + 12));
+      const maxPillW = actualCols > 1 ? colGap - 3 : (showDegrees && chartKey === 'd1' ? 64 : 50);
+      const pillW = Math.min(estW, maxPillW);
       const pillH = Math.min(22, Math.max(17, rowGap - 2));
+      const extraCls = `${item.isCombust ? 'is-combust' : ''} ${item.isRetro ? 'is-retro' : ''}`.trim();
 
       planetSvg += `
-        <g class="k-planet-node ${isSelected ? 'is-selected' : ''}" data-planet="${item.name}" tabindex="0" role="button" aria-pressed="${isSelected ? 'true' : 'false'}" aria-label="${escapeXml(item.title)}">
+        <g class="k-planet-node ${isSelected ? 'is-selected' : ''} ${extraCls}" data-planet="${item.name}" style="--p-color:${item.color};--p-color-dark:${item.darkColor};" tabindex="0" role="button" aria-pressed="${isSelected ? 'true' : 'false'}" aria-label="${escapeXml(item.title)}">
           <title>${escapeXml(item.title)}</title>
           <rect x="${x - pillW / 2}" y="${y - pillH / 2}" width="${pillW}" height="${pillH}" rx="6" class="k-highlight-pill" />
           <text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" class="${fillClass} ${lang === 'hi' ? 'k-devanagari' : ''}" font-size="${fontSize}">${escapeXml(item.text)}</text>

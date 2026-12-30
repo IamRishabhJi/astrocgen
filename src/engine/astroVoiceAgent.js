@@ -320,10 +320,18 @@ function getAspectedHouses(planetName, fromHouse) {
   return offsets.map((o) => ((fromHouse + o - 2) % 12) + 1);
 }
 
-function isCombust(name, planetDeg, sunDeg) {
-  const orbs = { Moon: 12, Mars: 17, Mercury: 14, Jupiter: 11, Venus: 10, Saturn: 15 };
+function isCombust(name, planetDeg, sunDeg, isRetrograde = false) {
+  const orbs = {
+    Moon: [12, 12],
+    Mars: [17, 17],
+    Mercury: [14, 12],
+    Jupiter: [11, 11],
+    Venus: [10, 8],
+    Saturn: [15, 15],
+  };
   if (!(name in orbs)) return false;
-  return angularDiff(planetDeg, sunDeg) <= orbs[name];
+  const orb = isRetrograde ? orbs[name][1] : orbs[name][0];
+  return angularDiff(planetDeg, sunDeg) <= orb;
 }
 
 function detectYogasAndDoshas(chart) {
@@ -405,6 +413,7 @@ export function serializeChartForAI(chart) {
   const planets = {};
   for (const name of DISPLAY_PLANET_ORDER) {
     const p = chart.planets[name];
+    const combustFlag = typeof p.combust === 'boolean' ? p.combust : isCombust(name, p.degree, sunDeg, p.retrograde);
     planets[name] = {
       sign: SIGN_NAMES[p.sign].en,
       sanskritSign: SIGN_NAMES[p.sign].sa,
@@ -414,8 +423,10 @@ export function serializeChartForAI(chart) {
       pada: p.pada,
       nakshatraLord: p.nakshatra.lord,
       dignity: p.dignity?.label || 'Neutral',
-      retrograde: p.retrograde,
-      combust: isCombust(name, p.degree, sunDeg),
+      retrograde: Boolean(p.retrograde || p.alwaysRetrograde),
+      alwaysRetrogradeNode: Boolean(p.alwaysRetrograde),
+      combust: combustFlag,
+      distanceFromSunDeg: p.sunDistance != null ? Number(p.sunDistance.toFixed(1)) : (name === 'Sun' ? 0 : null),
       vargottama: p.vargottama,
       conjunctWith: d1.houses[p.house].filter((n) => n !== name),
       aspectsHouses: getAspectedHouses(name, p.house),
@@ -583,22 +594,23 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
 
   const mode = normalizeVoiceLang(lang);
   const langRule = mode === 'hi'
-    ? 'LANGUAGE RULE: Write in SIMPLE, EASY, everyday spoken Hindi (Devanagari script) that any normal person understands instantly! AVOID heavy or old-fashioned Sanskrit words (do NOT use words like विराजमान, दृष्टिगोचर, कारकत्व, अतएव, सन्तान, तदनुपरांत, प्रखर). Use normal daily Hindi words (जैसे: बैठा है, असर डालता है, नौकरी, करियर, शादी, पैसा, परिवार, सेहत, किस्मत, पढ़ाई, छोटा उपाय). Whenever you mention an astrology word like लग्न, नवमांश, दशमांश, या महादशा, explain it briefly in simple words.'
-      : 'LANGUAGE RULE: Write in SIMPLE, EASY, everyday conversational Indian English that any normal person understands easily! AVOID heavy jargon or difficult Sanskrit terms. Whenever you mention a Vedic term (like Lagna, Mahadasha, Navamsa D9, Dashamsa D10, Drishti), explain it quickly in plain everyday words (for example: "your Lagna, which is your rising sign", "Mahadasha, your main life phase").';
+    ? 'LANGUAGE: Speak in natural, everyday, warm Hindi (Devanagari script) — just like an experienced Indian astrologer sitting right in front of the person and talking calmly. Avoid stiff, bookish Sanskrit words (never use विराजमान, दृष्टिगोचर, कारकत्व, अतएव, तदनुपरांत, प्रखर). Use simple spoken words (जैसे: बैठा है, असर देता है, नौकरी, शादी, पैसा, घर, सेहत, पढ़ाई, छोटा उपाय). When mentioning a Jyotish term like लग्न, नवमांश, वक्री, अस्त, or दशा, briefly say what it means in plain words if helpful.'
+    : 'LANGUAGE: Speak in natural, warm, everyday conversational Indian English — just like an experienced astrologer sitting right across from the person. Avoid textbook jargon or stiff wording. Briefly explain Vedic terms (like Lagna, Mahadasha, retrograde/Vakri, combust/Ast, Navamsa D9) only when they come up.';
 
   const callStyleRule = isCall
-    ? 'LIVE PHONE CALL STYLE: You are speaking LIVE on a phone call right now! Sound warm, natural, calm, and personal — like a caring astrologer talking directly one-on-one. Do NOT use headings, colons, or long textbook sections. Speak in natural flowing spoken sentences, give a crisp direct answer in the very first sentence, explain the key chart reason warmly, mention the active dasha timing when relevant, and close with a short friendly follow-up question (like asking what else they want to check on their chart).'
-    : '3. STRUCTURE your reading cleanly using simple plain-text paragraph headings separated by blank lines (NO markdown ** asterisks **, NO # hashes, NO bullet lists, NO JSON wrapper around your answer):\n   - Warm Greeting & Direct Answer (give the clear main takeaway in the very first 1-2 short sentences so voice can begin smoothly)\n   - What Your Chart Shows (exact houses, signs, degrees, planets sitting together, aspects, and yogas/doshas in easy words)\n   - Marriage / Career Check (D9 for marriage/life direction, D10 for career whenever relevant)\n   - Current Time & Next Few Months (exact active Dasha/Antardasha dates relative to todayDate and what changes next)\n   - Simple Practical Advice & Easy Remedies (realistic day-to-day advice + gentle simple traditional upay — NEVER scare the user or push costly gemstones)';
+    ? 'LIVE CALL STYLE: You are on a real phone call right now talking directly one-on-one! Speak naturally, warmly, and straight to the point — just like a real astrologer answering live on the phone. Never use headings, colons, bullets, or robotic templates. Give a clear direct answer right away, share the exact chart reason behind it, and end with a brief natural conversational pause or gentle check-in ("Aur kuch puchna hai?" / "Anything else you want to check?").'
+    : 'CONVERSATION STYLE: Speak straight to the user as if you are sitting right in front of them — warm, honest, calm, and human. Do NOT force headings, numbered templates, markdown asterisks (**), # hashes, or bullet lists. Write in smooth, natural flowing spoken paragraphs.';
 
   const systemPrompt = [
-    'You are Pt. Devendra Sharma (Pandit Devendra Sharma), a warm, friendly, experienced North Indian Vedic Astrologer (Lahiri system) who explains kundalis in SIMPLE, EASY everyday language that anyone can understand.',
-    'STRICT ACCURACY RULES:',
-    '1. Rely ONLY on the exact computed Lahiri Chart Dossier JSON provided. NEVER invent, alter, or guess any sign, degree, house, nakshatra, pada, aspect, yoga, or dasha date.',
-    '2. Give a genuinely helpful, detailed, and personal reading — never a lazy 2-line answer! Explain clearly WHY things work this way using house lords, planet strength, conjunctions, Drishti (aspects), Nakshatras, and D9/D10 charts — in plain, easy words like talking kindly to a friend or family member.',
+    'You are Pt. Devendra Sharma (Pandit Devendra Sharma), a real, warm, experienced North Indian Vedic astrologer (Lahiri system) talking directly face-to-face with the user.',
+    'CORE RULES:',
+    '1. STRICTLY ANSWER ONLY WHAT WAS ASKED: If the user asks a specific question (for example, "Where is Saturn?", "Is Mercury combust?", "Am I Manglik?", "How is my job?"), answer THAT exact question directly and do NOT dump unrelated topics, remedies, marriage readings, or full-chart essays they did not ask for. Only give a full broad reading when they actually ask for one (e.g., "tell me about my whole kundali").',
+    '2. NO LENGTH OR WORD LIMIT: Never rush or truncate! Give as short or as detailed an answer as the question genuinely calls for — brief and crisp for simple questions, completely thorough and deep when they ask for detail or multiple points.',
+    '3. 100% CHART ACCURACY: Rely strictly on the computed Lahiri Kundali JSON dossier below (including exact signs, degrees, houses, nakshatras, padas, retrograde status, combustion status with distanceFromSunDeg, dignities, D9/D10, and dasha dates). NEVER guess or invent any placement or date.',
+    '4. HUMAN ASTROLOGER FEEL: Sound genuinely human, wise, comforting, and practical — explain the real reason in plain language, never scare the user, never push expensive gemstones, and mention simple remedies only if the user asks for remedies or if genuinely relevant.',
     callStyleRule,
-    '4. NO WORD LIMIT: Give as complete, thorough, and natural an explanation as the question genuinely deserves — never cut short or rush! Write in smooth, easy spoken sentences because the ENTIRE answer can be narrated aloud word-for-word.',
     langRule,
-    '5. OUTPUT FORMAT: Write ONLY the plain-text consultation first. On the very last line, append exactly one metadata tag in this form:',
+    '5. METADATA: On the very last line ONLY (after your complete natural reply), append exactly one tag:',
     '[[META:{"house":10,"planet":"Saturn","chartKey":"d1"}]]',
     '(house = integer 1-12 or null, planet = Lagna/Sun/Moon/Mars/Mercury/Jupiter/Venus/Saturn/Rahu/Ketu or null, chartKey = "d1"|"d9"|"d10").',
   ].join('\n');
@@ -809,13 +821,16 @@ function buildPlanetAnswer(planetName, chart, lang) {
   const s = signSpoken(info.sign, m), nak = nakSpoken(info.nakshatra.name, m);
   const d9 = signSpoken(info.navamsa, m), d10 = signSpoken(info.d10, m);
   const aspects = getAspectedHouses(planetName, h).map((ah) => `${ORDINAL_WORDS[ah]}`).join(', ');
-  const combust = isCombust(planetName, info.degree, chart.planets.Sun.degree);
+  const combust = typeof info.combust === 'boolean' ? info.combust : isCombust(planetName, info.degree, chart.planets.Sun.degree, info.retrograde);
+  const distTxt = info.sunDistance != null ? `${info.sunDistance.toFixed(1)}°` : '';
+  const retroHi = info.retrograde ? ' (उलटी चाल यानी वक्री)' : (info.alwaysRetrograde ? ' (छाया ग्रह, हमेशा वक्री)' : '');
+  const retroEn = info.retrograde ? ', moving retrograde' : (info.alwaysRetrograde ? ', always retrograde as a lunar node' : '');
 
   if (m === 'hi') {
-    const text = `आपकी कुण्डली में ${planetSpoken(planetName, 'hi')} ${h}वें घर में ${s} राशि में ${d} डिग्री पर${info.retrograde ? ' (उलटी चाल यानी वक्री)' : ''} बैठा है।\n\nयह घर ${HOUSE_THEME_SHORT_HI[h]} से जुड़ा है। यहाँ से यह ${getAspectedHouses(planetName, h).map((ah) => `${ah}वें`).join(', ')} घर पर अपनी नज़र डाल रहा है।${dignityText(info, 'hi')}${combust ? ' सूर्य के पास होने से इसका असर थोड़ा हल्का है।' : ''}${info.vargottama ? ' यह डी-1 और डी-9 दोनों में एक ही राशि में है, जो बहुत अच्छी बात है।' : ''}\n\nयह ${nak} नक्षत्र (चरण ${info.pada}) में है। शादी वाले चार्ट (D9) में यह ${d9} और काम वाले चार्ट (D10) में ${d10} में है।`;
+    const text = `आपकी कुण्डली में ${planetSpoken(planetName, 'hi')} ${h}वें घर में ${s} राशि में ${d} डिग्री पर${retroHi} बैठा है।\n\nयह घर ${HOUSE_THEME_SHORT_HI[h]} से जुड़ा है। यहाँ से यह ${getAspectedHouses(planetName, h).map((ah) => `${ah}वें`).join(', ')} घर पर अपनी नज़र डाल रहा है।${dignityText(info, 'hi')}${combust ? ` सूर्य के बहुत पास (${distTxt}) होने से यह अस्त है, इसलिए इसका असर थोड़ा हल्का है।` : ''}${info.vargottama ? ' यह डी-1 और डी-9 दोनों में एक ही राशि में है, जो बहुत अच्छी बात है।' : ''}\n\nयह ${nak} नक्षत्र (चरण ${info.pada}) में है। शादी वाले चार्ट (D9) में यह ${d9} और काम वाले चार्ट (D10) में ${d10} में है।`;
     return { text, house: h, planet: planetName, chartKey: 'd1' };
   }
-  const text = `${planetSpoken(planetName, 'en')} sits in your ${ORDINAL_WORDS[h]} house in ${s} at ${d} degrees${info.retrograde ? ', moving retrograde' : ''}.\n\nThis house covers ${HOUSE_THEME_SHORT_EN[h]}. From here, it also influences your ${aspects} houses.${dignityText(info, 'en')}${combust ? ' It sits close to the Sun, so its expression is slightly muted.' : ''}${info.vargottama ? ' It is in the same sign in both D1 and D9 charts, making it extra steady.' : ''}\n\nIt is in ${nak} star, Pada ${info.pada}. In your marriage chart (D9) it is in ${d9}, and in your career chart (D10) it is in ${d10}.`;
+  const text = `${planetSpoken(planetName, 'en')} sits in your ${ORDINAL_WORDS[h]} house in ${s} at ${d} degrees${retroEn}.\n\nThis house covers ${HOUSE_THEME_SHORT_EN[h]}. From here, it also influences your ${aspects} houses.${dignityText(info, 'en')}${combust ? ` It is combust (${distTxt} from the Sun), so its expression is slightly muted.` : ''}${info.vargottama ? ' It is in the same sign in both D1 and D9 charts, making it extra steady.' : ''}\n\nIt is in ${nak} star, Pada ${info.pada}. In your marriage chart (D9) it is in ${d9}, and in your career chart (D10) it is in ${d10}.`;
   return { text, house: h, planet: planetName, chartKey: 'd1' };
 }
 
@@ -1649,6 +1664,7 @@ export class VoiceKundaliAgent {
     let finalHeard = '';
     let lastInterim = '';
     let handled = false;
+    let ended = false;
 
     const clearSilence = () => {
       if (this.micSilenceTimer) {
@@ -1657,8 +1673,17 @@ export class VoiceKundaliAgent {
       }
     };
 
+    const scheduleReopen = (delayMs = 260) => {
+      this.waitDelay(delayMs, currentSession).then((ok) => {
+        if (ok && this.callActive && !this.callMicMuted && !this.speaking && currentSession === this.sessionId) {
+          this.listenForCallTurn(chart);
+        }
+      });
+    };
+
     const finishWithSpeech = () => {
-      if (handled || !this.callActive || currentSession !== this.sessionId) return;
+      if (ended || handled || !this.callActive || currentSession !== this.sessionId) return;
+      ended = true;
       const heard = (finalHeard || lastInterim).trim();
       clearSilence();
       this.listening = false;
@@ -1667,20 +1692,22 @@ export class VoiceKundaliAgent {
         handled = true;
         this.callNoSpeechCount = 0;
         this.askText(heard, chart, { isCall: true, speak: true });
-      } else if (!this.callMicMuted && this.callNoSpeechCount < 3) {
+      } else if (!this.callMicMuted && this.callNoSpeechCount < 30) {
         this.callNoSpeechCount += 1;
-        this.waitDelay(320, currentSession).then((ok) => {
-          if (ok && this.callActive && !this.callMicMuted && !this.speaking) {
-            this.listenForCallTurn(chart);
-          }
+        this.emitCallState({
+          state: 'listening',
+          userCaption: this.lang === 'hi' ? 'सुन रहा हूँ… कभी भी बोलिए' : 'Listening… speak anytime',
         });
+        scheduleReopen(260);
+      } else if (this.callMicMuted) {
+        this.emitCallState({ state: 'muted', userCaption: '', message: '' });
       } else {
         this.emitCallState({
           state: 'ready',
           userCaption: '',
           message: this.lang === 'hi'
             ? 'बोलने के लिए Speak दबाएं या नीचे लिखें।'
-              : 'Tap Speak when ready, or type below.',
+            : 'Tap Speak when ready, or type below.',
         });
         this.onStateChange({ status: 'idle' });
       }
@@ -1694,7 +1721,7 @@ export class VoiceKundaliAgent {
         state: 'listening',
         userCaption: this.lang === 'hi'
           ? 'सुन रहा हूँ… बोलिए'
-            : 'Listening… go ahead',
+          : 'Listening… go ahead',
         message: '',
       });
     };
@@ -1716,10 +1743,10 @@ export class VoiceKundaliAgent {
 
       clearSilence();
       if (display) {
-        // 1050ms natural end-of-sentence pause
+        // Snappy 850ms natural end-of-sentence pause for real-time phone-call rhythm
         this.micSilenceTimer = setTimeout(() => {
           try { rec.stop(); } catch { /* ignore */ }
-        }, 1050);
+        }, 850);
       }
     };
 
@@ -1728,11 +1755,21 @@ export class VoiceKundaliAgent {
       this.listening = false;
       this.recognition = null;
       const err = event.error;
-      if (err === 'aborted' || !this.callActive || currentSession !== this.sessionId) return;
+      if (err === 'aborted' || !this.callActive || currentSession !== this.sessionId) {
+        ended = true;
+        return;
+      }
       if (err === 'no-speech') {
         finishWithSpeech();
         return;
       }
+      if ((err === 'network' || err === 'audio-capture') && this.callNoSpeechCount < 2) {
+        ended = true;
+        this.callNoSpeechCount += 1;
+        scheduleReopen(480);
+        return;
+      }
+      ended = true;
       handled = true;
       const msg = err === 'not-allowed' || err === 'service-not-allowed'
         ? (this.lang === 'hi' ? 'माइक की अनुमति बंद है — Allow करें या नीचे टाइप करके बात करें।' : 'Microphone blocked — allow mic or type below during the call.')
@@ -1749,7 +1786,15 @@ export class VoiceKundaliAgent {
       clearSilence();
       this.listening = false;
       this.recognition = null;
-      this.emitCallState({ state: 'ready', message: 'Tap Speak to resume microphone.' });
+      if (this.callActive && !this.callMicMuted && this.callNoSpeechCount < 2) {
+        this.callNoSpeechCount += 1;
+        scheduleReopen(420);
+      } else {
+        this.emitCallState({
+          state: 'ready',
+          message: this.lang === 'hi' ? 'माइक फिर चालू करने के लिए Speak दबाएं।' : 'Tap Speak to resume microphone.',
+        });
+      }
     }
   }
 
@@ -1847,7 +1892,8 @@ export class VoiceKundaliAgent {
           this.emitChat('update', { ...agentMsg });
           this.onTranscript({ agent: partialText });
           if (isCall && !this.speaking) {
-            this.emitCallState({ agentCaption: partialText.slice(0, 180) });
+            const tail = partialText.length > 220 ? `…${partialText.slice(-220)}` : partialText;
+            this.emitCallState({ agentCaption: tail });
           }
         },
         onSentenceReady: (sentence) => {
@@ -2011,8 +2057,9 @@ export class VoiceKundaliAgent {
   }
 
   async afterCallReply(chart, activeSession) {
-    const ok = await this.waitDelay(220, activeSession);
+    const ok = await this.waitDelay(180, activeSession);
     if (!ok || !this.callActive) return;
+    this.callNoSpeechCount = 0;
     if (this.callMicMuted) {
       this.emitCallState({ state: 'muted', message: '' });
       this.onStateChange({ status: 'idle' });
