@@ -137,15 +137,22 @@ const I18N = {
     yes: 'Yes',
     yrs: 'yrs',
     days: 'days',
-    voiceHeading: 'Voice Kundali Reader',
-    voiceReady: 'Ready · Zero-API Voice',
+    voiceHeading: 'Acharya Astrocgen · Call & Chat',
+    voiceReady: 'Ready · Local Voice & Real-Time Chat',
     voiceSpeaking: 'Speaking…',
     voiceListening: 'Listening…',
-    voiceRead: 'Read Kundali',
+    voiceCall: 'Voice Call',
+    voiceInCall: 'In Call',
     voiceAsk: 'Ask by Voice',
     voiceStop: 'Stop',
-    voiceYou: 'You:',
-    voiceAgent: 'Acharya Astrocgen:',
+    voiceAuto: 'Auto Voice',
+    voiceSettings: 'Settings',
+    voiceSend: 'Send',
+    voiceClear: 'Clear',
+    chatEmptyTitle: 'Talk live on a Voice Call or chat in real time about your Kundali.',
+    chatEmptySub: '100% local in-browser voice · Offline after 1-time download · No API key needed for voice.',
+    voiceYou: 'You',
+    voiceAgent: 'Acharya Astrocgen',
     quickQ: [
       'Tell me about my personality in simple words',
       'How is my career & job growth?',
@@ -242,15 +249,22 @@ const I18N = {
     yes: 'हाँ',
     yrs: 'वर्ष',
     days: 'दिन',
-    voiceHeading: 'वॉइस कुण्डली वाचक',
-    voiceReady: 'तैयार · वॉइस असिस्टेंट',
+    voiceHeading: 'आचार्य Astrocgen · कॉल व चैट',
+    voiceReady: 'तैयार · लोकल आवाज़ व लाइव चैट',
     voiceSpeaking: 'बोल रहा है…',
     voiceListening: 'सुन रहा है…',
-    voiceRead: 'कुण्डली सुनें',
+    voiceCall: 'वॉइस कॉल',
+    voiceInCall: 'कॉल चालू',
     voiceAsk: 'बोलकर पूछें',
     voiceStop: 'रोकें',
-    voiceYou: 'आपने पूछा:',
-    voiceAgent: 'आचार्य Astrocgen:',
+    voiceAuto: 'ऑटो आवाज़',
+    voiceSettings: 'सेटिंग्स',
+    voiceSend: 'भेजें',
+    voiceClear: 'साफ़ करें',
+    chatEmptyTitle: 'वॉइस कॉल पर लाइव बात करें या अपनी कुण्डली के बारे में रियल-टाइम चैट करें।',
+    chatEmptySub: '100% लोकल ब्राउज़र आवाज़ · 1 बार डाउनलोड के बाद ऑफलाइन · आवाज़ के लिए API key नहीं चाहिए।',
+    voiceYou: 'आप',
+    voiceAgent: 'आचार्य Astrocgen',
     quickQ: [
       'मेरा स्वभाव और लाइफ कैसी है? आसान शब्दों में बताएं',
       'करियर और नौकरी कैसी रहेगी?',
@@ -272,10 +286,15 @@ const HINGLISH_QUICK_Q = [
 ];
 
 const STORAGE_KEY_VOICE_LANG = 'astrocgen_voice_lang_v1';
+const STORAGE_KEY_AUTO_SPEAK = 'astrocgen_auto_speak_v1';
 
 const state = {
   lang: 'en',
   voiceLang: 'en',
+  autoSpeak: false,
+  callMinimized: false,
+  chatMessages: [],
+  playingMsgId: null,
   profile: { ...DEFAULT_PROFILE },
   selectedCity: {
     name: DEFAULT_PROFILE.city,
@@ -356,9 +375,12 @@ function applyVoiceLanguage(vLang, { resetCard = true } = {}) {
   document.getElementById('voiceLangEn')?.classList.toggle('is-active', mode === 'en');
   document.getElementById('voiceLangHinglish')?.classList.toggle('is-active', mode === 'hinglish');
   document.getElementById('voiceLangHi')?.classList.toggle('is-active', mode === 'hi');
+  document.getElementById('callLangEn')?.classList.toggle('is-active', mode === 'en');
+  document.getElementById('callLangHinglish')?.classList.toggle('is-active', mode === 'hinglish');
+  document.getElementById('callLangHi')?.classList.toggle('is-active', mode === 'hi');
 
   if (typeof voiceAgent !== 'undefined') {
-    if (resetCard) {
+    if (resetCard && !voiceAgent.isCallActive()) {
       voiceAgent.stop();
       voiceAgent.resetHistory();
     }
@@ -373,25 +395,23 @@ function applyVoiceLanguage(vLang, { resetCard = true } = {}) {
         ? 'Apna koi bhi question likhein (e.g. shaadi, career, Mangal dosha)…'
         : 'Type any Kundali question (e.g. career, marriage, Mangal dosha)…';
   }
-  const vsb = document.getElementById('voiceSendBtn');
-  if (vsb) vsb.textContent = mode === 'hi' ? 'पूछें' : mode === 'hinglish' ? 'Poochein' : 'Ask';
-  const lf = document.getElementById('vtListenFullBtn');
-  if (lf) lf.textContent = mode === 'hi' ? 'पूरा सुनें' : mode === 'hinglish' ? 'Poora Suno' : 'Listen Full';
-  const cp = document.getElementById('vtCopyBtn');
-  if (cp) cp.textContent = mode === 'hi' ? 'कॉपी' : 'Copy';
-  const cl = document.getElementById('vtClearBtn');
-  if (cl) cl.textContent = mode === 'hi' ? 'साफ़ करें' : 'Clear';
-
-  if (resetCard) {
-    const vtBox = document.getElementById('voiceTranscript');
-    const vtU = document.getElementById('vtUserLine');
-    const vtA = document.getElementById('vtAgentLine');
-    if (vtU) vtU.hidden = true;
-    if (vtA) vtA.hidden = true;
-    if (vtBox) vtBox.hidden = true;
+  const cti = document.getElementById('callTypeInput');
+  if (cti) {
+    cti.placeholder = mode === 'hi'
+      ? 'बोल नहीं सकते? कॉल के दौरान यहाँ लिखें…'
+      : mode === 'hinglish'
+        ? 'Bol nahi sakte? Call ke dauran yahan likhein…'
+        : "Can't talk? Type here during the call…";
   }
+  const vsb = document.getElementById('voiceSendBtn');
+  if (vsb) vsb.textContent = mode === 'hi' ? 'भेजें' : mode === 'hinglish' ? 'Bhejein' : 'Send';
+  const clr = document.getElementById('chatClearBtn');
+  if (clr) clr.textContent = mode === 'hi' ? 'साफ़ करें' : 'Clear';
+
   const vst = document.getElementById('voiceStatus');
-  if (vst) vst.textContent = getVoiceReadyLabel();
+  if (vst && (typeof voiceAgent === 'undefined' || (!voiceAgent.speaking && !voiceAgent.listening && !voiceAgent.isCallActive()))) {
+    vst.textContent = getVoiceReadyLabel();
+  }
   renderVoiceQuickChips();
 }
 
@@ -432,16 +452,20 @@ function applyLanguage(lang, syncVoice = true) {
 
   const vh = document.getElementById('voiceHeading');
   if (vh) vh.textContent = t('voiceHeading');
-  const vr = document.getElementById('voiceReadLabel');
-  if (vr) vr.textContent = t('voiceRead');
+  const vc = document.getElementById('voiceCallLabel');
+  if (vc) vc.textContent = (typeof voiceAgent !== 'undefined' && voiceAgent.isCallActive()) ? t('voiceInCall') : t('voiceCall');
   const va = document.getElementById('voiceAskLabel');
   if (va) va.textContent = t('voiceAsk');
   const vs = document.getElementById('voiceStopLabel');
   if (vs) vs.textContent = t('voiceStop');
-  const vut = document.getElementById('vtUserTag');
-  if (vut) vut.textContent = t('voiceYou');
-  const vat = document.getElementById('vtAgentTag');
-  if (vat) vat.textContent = t('voiceAgent');
+  const vauto = document.getElementById('chatAutoSpeakLabel');
+  if (vauto) vauto.textContent = t('voiceAuto');
+  const vset = document.getElementById('aiBtnLabel');
+  if (vset) vset.textContent = t('voiceSettings');
+  const ceTitle = document.getElementById('chatEmptyTitle');
+  if (ceTitle) ceTitle.textContent = t('chatEmptyTitle');
+  const ceSub = document.getElementById('chatEmptySub');
+  if (ceSub) ceSub.textContent = t('chatEmptySub');
 
   if (syncVoice) applyVoiceLanguage(state.lang);
   else applyVoiceLanguage(state.voiceLang, { resetCard: false });
@@ -454,7 +478,7 @@ function applyLanguage(lang, syncVoice = true) {
   }
 }
 
-// ==================== Voice Kundali Reader ====================
+// ==================== Real-Time Voice Call & Chat ====================
 function renderVoiceQuickChips() {
   const row = document.getElementById('voiceQuickRow');
   if (!row) return;
@@ -468,7 +492,10 @@ function renderVoiceQuickChips() {
     btn.addEventListener('click', () => {
       if (!state.chart) return;
       ensureChartsTabVisible();
-      voiceAgent.askText(btn.getAttribute('data-quick-q'), state.chart);
+      voiceAgent.askText(btn.getAttribute('data-quick-q'), state.chart, {
+        isCall: voiceAgent.isCallActive(),
+        speak: voiceAgent.isCallActive() || state.autoSpeak,
+      });
     });
   });
 }
@@ -518,10 +545,10 @@ function getVoiceReadyLabel() {
   const modeTag = state.voiceLang === 'hinglish' ? ' · Hinglish' : '';
   if (cfg.apiKey) {
     return state.lang === 'hi'
-      ? `AI सक्रिय${modeTag} · ${cfg.model}`
-      : `AI Ready${modeTag} · ${cfg.model}`;
+      ? `AI चैट व लोकल आवाज़ तैयार${modeTag}`
+      : `AI Chat & Local Voice Ready${modeTag}`;
   }
-  return state.voiceLang === 'hinglish' ? 'Ready · Hinglish Mode' : t('voiceReady');
+  return state.voiceLang === 'hinglish' ? 'Ready · Hinglish · Local Voice' : t('voiceReady');
 }
 
 function updateAiBadge() {
@@ -531,9 +558,39 @@ function updateAiBadge() {
   const btn = document.getElementById('aiSettingsBtn');
   btn?.classList.toggle('is-configured', hasKey);
   const statusEl = document.getElementById('voiceStatus');
-  if (statusEl && !voiceAgent.speaking && !voiceAgent.listening) {
+  if (statusEl && !voiceAgent.speaking && !voiceAgent.listening && !voiceAgent.isCallActive()) {
     statusEl.textContent = getVoiceReadyLabel();
   }
+}
+
+function updateAutoSpeakUi() {
+  const btn = document.getElementById('chatAutoSpeakBtn');
+  if (!btn) return;
+  btn.classList.toggle('is-on', state.autoSpeak);
+  btn.setAttribute('aria-pressed', String(state.autoSpeak));
+}
+
+function formatCallDuration(sec) {
+  const m = Math.floor((sec || 0) / 60);
+  const s = Math.floor((sec || 0) % 60);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function formatMsgTime(ts) {
+  try {
+    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+function formatChartHintLabel(hint) {
+  if (!hint || (!hint.house && !hint.planet)) return '';
+  const parts = [];
+  if (hint.house) parts.push(state.lang === 'hi' ? `भाव ${hint.house}` : `H${hint.house}`);
+  if (hint.planet) parts.push(pName(hint.planet));
+  const chartTag = (hint.chartKey || 'd1').toUpperCase();
+  return `${parts.join(' · ')} (${chartTag})`;
 }
 
 function formatConsultationHtml(rawText) {
@@ -551,48 +608,262 @@ function formatConsultationHtml(rawText) {
   }).join('');
 }
 
-let _transcriptRaf = 0;
-let _pendingAgentPayload = null;
-function renderAgentTranscript(aText, aLine, box, uLine, agent) {
-  if (!agent) {
-    if (_transcriptRaf) {
-      cancelAnimationFrame(_transcriptRaf);
-      _transcriptRaf = 0;
-    }
-    _pendingAgentPayload = null;
-    aText.innerHTML = '';
-    aLine.hidden = true;
-    box.hidden = uLine.hidden;
+let _chatRaf = 0;
+function buildChatMessageHtml(msg) {
+  const isUser = msg.role === 'user';
+  const name = isUser ? t('voiceYou') : t('voiceAgent');
+  const avatar = isUser ? (state.lang === 'hi' ? 'आ' : 'Y') : 'ॐ';
+  const timeStr = formatMsgTime(msg.ts);
+  const callTag = msg.isCall ? (state.lang === 'hi' ? ' · कॉल' : ' · Call') : '';
+
+  if (isUser) {
+    return `
+      <div class="chat-msg is-user" data-msg-id="${escapeHtml(msg.id)}">
+        <span class="chat-avatar" aria-hidden="true">${avatar}</span>
+        <div class="chat-bubble">
+          <div class="chat-bubble-meta"><span>${escapeHtml(name)}${callTag}</span><span>${escapeHtml(timeStr)}</span></div>
+          <div class="chat-bubble-body"><p class="vt-para">${escapeHtml(msg.text)}</p></div>
+        </div>
+      </div>`;
+  }
+
+  const bodyHtml = msg.text
+    ? formatConsultationHtml(msg.text)
+    : `<div class="chat-typing-dots" aria-label="Thinking"><span></span><span></span><span></span></div>`;
+
+  const hintLabel = formatChartHintLabel({ house: msg.house, planet: msg.planet, chartKey: msg.chartKey });
+  const isPlaying = state.playingMsgId === msg.id;
+  const playLabel = isPlaying
+    ? (state.lang === 'hi' ? '■ रोकें' : '■ Stop')
+    : (state.lang === 'hi' ? '▶ सुनें' : '▶ Listen');
+
+  return `
+    <div class="chat-msg is-agent" data-msg-id="${escapeHtml(msg.id)}">
+      <span class="chat-avatar" aria-hidden="true">${avatar}</span>
+      <div class="chat-bubble">
+        <div class="chat-bubble-meta">
+          <span>${escapeHtml(name)}${callTag}</span>
+          <span>${msg.streaming ? `<span class="chat-stream-badge">${state.lang === 'hi' ? 'लाइव…' : 'Live…'}</span>` : escapeHtml(timeStr)}</span>
+        </div>
+        <div class="chat-bubble-body">${bodyHtml}</div>
+        ${msg.text && !msg.streaming ? `
+          <div class="chat-msg-footer">
+            <button type="button" class="chat-msg-btn ${isPlaying ? 'is-playing' : ''}" data-chat-play="${escapeHtml(msg.id)}">${playLabel}</button>
+            <button type="button" class="chat-msg-btn" data-chat-copy="${escapeHtml(msg.id)}">${state.lang === 'hi' ? 'कॉपी' : 'Copy'}</button>
+            ${hintLabel ? `<button type="button" class="chat-chart-tag" data-chat-focus="${escapeHtml(msg.id)}">✦ ${escapeHtml(hintLabel)}</button>` : ''}
+          </div>` : ''}
+      </div>
+    </div>`;
+}
+
+function renderChatThread({ scrollToBottom = true } = {}) {
+  const thread = document.getElementById('chatThread');
+  const clearBtn = document.getElementById('chatClearBtn');
+  if (!thread) return;
+
+  if (!state.chatMessages.length) {
+    thread.innerHTML = `
+      <div class="chat-empty" id="chatEmpty">
+        <span class="chat-empty-title" id="chatEmptyTitle">${escapeHtml(t('chatEmptyTitle'))}</span>
+        <span class="chat-empty-sub" id="chatEmptySub">${escapeHtml(t('chatEmptySub'))}</span>
+      </div>`;
+    if (clearBtn) clearBtn.hidden = true;
     return;
   }
-  _pendingAgentPayload = { aText, aLine, box, uLine, agent };
-  if (_transcriptRaf) return;
-  _transcriptRaf = requestAnimationFrame(() => {
-    _transcriptRaf = 0;
-    const p = _pendingAgentPayload;
-    _pendingAgentPayload = null;
-    if (!p) return;
-    p.aText.innerHTML = formatConsultationHtml(p.agent);
-    p.aLine.hidden = !p.agent;
-    p.box.hidden = p.uLine.hidden && p.aLine.hidden;
+
+  if (clearBtn) clearBtn.hidden = false;
+  thread.innerHTML = state.chatMessages.map(buildChatMessageHtml).join('');
+
+  thread.querySelectorAll('[data-chat-play]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-chat-play');
+      const m = state.chatMessages.find((x) => x.id === id);
+      if (!m || !m.text) return;
+      voiceAgent.speakMessageById(
+        m.id,
+        m.text,
+        { house: m.house, planet: m.planet, chartKey: m.chartKey || 'd1' },
+        state.chart
+      );
+    });
+  });
+
+  thread.querySelectorAll('[data-chat-copy]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-chat-copy');
+      const m = state.chatMessages.find((x) => x.id === id);
+      if (!m?.text) return;
+      try {
+        await navigator.clipboard.writeText(m.text);
+        showToast(state.lang === 'hi' ? 'जवाब कॉपी हो गया' : 'Reply copied');
+      } catch {
+        showToast(state.lang === 'hi' ? 'कॉपी नहीं हो सका' : 'Could not copy');
+      }
+    });
+  });
+
+  thread.querySelectorAll('[data-chat-focus]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-chat-focus');
+      const m = state.chatMessages.find((x) => x.id === id);
+      if (!m) return;
+      ensureChartsTabVisible();
+      applyVoiceHighlight({ house: m.house, planet: m.planet, chartKey: m.chartKey || 'd1' });
+      document.getElementById('workspaceContent')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  if (scrollToBottom) {
+    thread.scrollTop = thread.scrollHeight;
+  }
+}
+
+function scheduleChatRender(scrollToBottom = true) {
+  if (_chatRaf) return;
+  _chatRaf = requestAnimationFrame(() => {
+    _chatRaf = 0;
+    renderChatThread({ scrollToBottom });
   });
 }
 
+function handleChatEvent({ type, msg }) {
+  if (type === 'clear') {
+    state.chatMessages = [];
+    state.playingMsgId = null;
+    renderChatThread();
+    return;
+  }
+  if (type === 'add' && msg) {
+    state.chatMessages.push(msg);
+    if (state.chatMessages.length > 60) state.chatMessages = state.chatMessages.slice(-60);
+    renderChatThread({ scrollToBottom: true });
+    return;
+  }
+  if (type === 'update' && msg) {
+    const idx = state.chatMessages.findIndex((m) => m.id === msg.id);
+    if (idx !== -1) state.chatMessages[idx] = msg;
+    else state.chatMessages.push(msg);
+    scheduleChatRender(true);
+  }
+}
+
+function callStateLabel(cs, voiceName, msg) {
+  const mode = state.voiceLang;
+  if (cs === 'connecting') return mode === 'hi' ? 'कॉल जुड़ रही है…' : mode === 'hinglish' ? 'Call connect ho rahi hai…' : 'Connecting…';
+  if (cs === 'listening') return mode === 'hi' ? 'सुन रहा हूँ… बोलिए' : mode === 'hinglish' ? 'Sun raha hoon… boliye' : 'Listening… speak now';
+  if (cs === 'thinking') return mode === 'hi' ? 'कुण्डली देख रहा हूँ…' : mode === 'hinglish' ? 'Kundali dekh raha hoon…' : 'Checking your Kundali…';
+  if (cs === 'synthesizing') return msg || (mode === 'hi' ? 'लोकल आवाज़ तैयार हो रही है…' : 'Preparing local voice…');
+  if (cs === 'speaking') {
+    const base = mode === 'hi' ? 'आचार्य बोल रहे हैं…' : mode === 'hinglish' ? 'Acharya bol rahe hain…' : 'Acharya speaking…';
+    return voiceName ? `${base} (${voiceName})` : base;
+  }
+  if (cs === 'muted') return mode === 'hi' ? 'माइक म्यूट है' : mode === 'hinglish' ? 'Mic muted hai' : 'Mic muted';
+  if (cs === 'ready') return msg || (mode === 'hi' ? 'Speak दबाकर बोलें या टाइप करें' : mode === 'hinglish' ? 'Speak dabakar bolein ya type karein' : 'Tap Speak to talk or type below');
+  if (cs === 'error') return msg || 'Voice error';
+  return mode === 'hi' ? 'कॉल समाप्त' : 'Call ended';
+}
+
+function syncCallUi(info) {
+  const overlay = document.getElementById('callOverlay');
+  const miniPill = document.getElementById('callMiniPill');
+  const callBtn = document.getElementById('voiceCallBtn');
+  const callLabel = document.getElementById('voiceCallLabel');
+
+  if (!info.active) {
+    state.callMinimized = false;
+    if (overlay) overlay.hidden = true;
+    if (miniPill) miniPill.hidden = true;
+    callBtn?.classList.remove('is-in-call');
+    if (callLabel) callLabel.textContent = t('voiceCall');
+    return;
+  }
+
+  callBtn?.classList.add('is-in-call');
+  if (callLabel) callLabel.textContent = t('voiceInCall');
+
+  if (overlay) overlay.hidden = state.callMinimized;
+  if (miniPill) miniPill.hidden = !state.callMinimized;
+
+  const timerStr = formatCallDuration(info.durationSec);
+  const stateTxt = callStateLabel(info.state, info.voiceName, info.message);
+
+  const timerEl = document.getElementById('callTimer');
+  if (timerEl) timerEl.textContent = timerStr;
+
+  const miniStatus = document.getElementById('callMiniStatus');
+  if (miniStatus) miniStatus.textContent = `${timerStr} · ${stateTxt}`;
+
+  const orbStage = document.getElementById('callOrbStage');
+  if (orbStage) orbStage.setAttribute('data-state', info.state);
+
+  const statePill = document.getElementById('callStatePill');
+  if (statePill) statePill.textContent = stateTxt;
+
+  const uCap = document.getElementById('callUserCaption');
+  if (uCap) {
+    uCap.textContent = info.userCaption ? `${t('voiceYou')}: ${info.userCaption}` : '';
+    uCap.hidden = !info.userCaption;
+  }
+
+  const aCap = document.getElementById('callAgentCaption');
+  if (aCap) {
+    aCap.textContent = info.agentCaption || '';
+    const capWrap = document.getElementById('callCaptions');
+    if (capWrap) capWrap.scrollTop = capWrap.scrollHeight;
+  }
+
+  const chartChip = document.getElementById('callChartChip');
+  const chartChipText = document.getElementById('callChartChipText');
+  const hintLabel = formatChartHintLabel(info.chartHint);
+  if (chartChip && chartChipText) {
+    chartChip.hidden = !hintLabel;
+    chartChipText.textContent = hintLabel
+      ? (state.lang === 'hi' ? `चार्ट देखें: ${hintLabel}` : `View on chart: ${hintLabel}`)
+      : '';
+  }
+
+  const muteMicBtn = document.getElementById('callMuteMicBtn');
+  const muteMicLabel = document.getElementById('callMuteMicLabel');
+  muteMicBtn?.classList.toggle('is-active', info.micMuted);
+  muteMicBtn?.setAttribute('aria-pressed', String(info.micMuted));
+  if (muteMicLabel) muteMicLabel.textContent = info.micMuted ? (state.lang === 'hi' ? 'अनम्यूट' : 'Unmute') : (state.lang === 'hi' ? 'म्यूट' : 'Mute');
+
+  const miniMuteBtn = document.getElementById('callMiniMuteBtn');
+  miniMuteBtn?.classList.toggle('is-muted', info.micMuted);
+
+  const muteSpkBtn = document.getElementById('callMuteSpkBtn');
+  const muteSpkLabel = document.getElementById('callMuteSpkLabel');
+  muteSpkBtn?.classList.toggle('is-active', info.speakerMuted);
+  muteSpkBtn?.setAttribute('aria-pressed', String(info.speakerMuted));
+  if (muteSpkLabel) muteSpkLabel.textContent = info.speakerMuted ? (state.lang === 'hi' ? 'म्यूट' : 'Muted') : (state.lang === 'hi' ? 'स्पीकर' : 'Speaker');
+
+  const speakLabel = document.getElementById('callSpeakLabel');
+  if (speakLabel) {
+    speakLabel.textContent = (info.state === 'speaking' || info.state === 'thinking' || info.state === 'synthesizing')
+      ? (state.lang === 'hi' ? 'टोकें' : 'Interrupt')
+      : (state.lang === 'hi' ? 'बोलें' : 'Speak');
+  }
+}
+
 const voiceAgent = new VoiceKundaliAgent({
-  onStateChange: ({ status, source, voiceName, message }) => {
+  onStateChange: ({ status, source, voiceName, message, msgId }) => {
     const bar = document.getElementById('voiceAgentBar');
     const statusEl = document.getElementById('voiceStatus');
     const stopBtn = document.getElementById('voiceStopBtn');
     const askBtn = document.getElementById('voiceAskBtn');
-    const readBtn = document.getElementById('voiceReadBtn');
 
     bar?.classList.toggle('is-speaking', status === 'speaking');
     bar?.classList.toggle('is-listening', status === 'listening');
     bar?.classList.toggle('is-thinking', status === 'thinking' || status === 'synthesizing');
     askBtn?.classList.toggle('is-listening', status === 'listening');
-    readBtn?.classList.toggle('is-active-read', status === 'speaking' || status === 'synthesizing');
 
-    if (stopBtn) stopBtn.disabled = status === 'idle';
+    const prevPlaying = state.playingMsgId;
+    state.playingMsgId = status === 'speaking' ? (msgId || null) : null;
+    if (prevPlaying !== state.playingMsgId && state.chatMessages.length) {
+      scheduleChatRender(false);
+    }
+
+    if (stopBtn) stopBtn.disabled = status === 'idle' && !voiceAgent.isCallActive();
     if (!statusEl) return;
 
     if (status === 'thinking') {
@@ -601,39 +872,17 @@ const voiceAgent = new VoiceKundaliAgent({
         : 'Examining your Kundali… please wait';
     } else if (status === 'synthesizing') {
       statusEl.textContent = message || (state.lang === 'hi'
-        ? 'मानवीय आवाज़ तैयार हो रही है…'
-        : 'Preparing natural voice…');
+        ? 'लोकल आवाज़ तैयार हो रही है…'
+        : 'Preparing local voice…');
     } else if (status === 'speaking') {
       const base = t('voiceSpeaking');
-      if (source === 'local-tts') {
-        statusEl.textContent = voiceName ? `${base} (${voiceName})` : `${base} (Local Voice)`;
-      } else if (source === 'gemini') {
-        statusEl.textContent = `${base} (AI)`;
-      } else {
-        statusEl.textContent = base;
-      }
+      statusEl.textContent = source === 'local-tts' && voiceName ? `${base} (${voiceName})` : base;
     } else if (status === 'listening') statusEl.textContent = t('voiceListening');
     else if (status === 'unsupported' || status === 'error') statusEl.textContent = message || getVoiceReadyLabel();
     else statusEl.textContent = getVoiceReadyLabel();
   },
-  onTranscript: ({ user, agent }) => {
-    const box = document.getElementById('voiceTranscript');
-    const uLine = document.getElementById('vtUserLine');
-    const uText = document.getElementById('vtUserText');
-    const aLine = document.getElementById('vtAgentLine');
-    const aText = document.getElementById('vtAgentText');
-    if (!box) return;
-
-    if (user !== undefined) {
-      uText.textContent = user;
-      uLine.hidden = !user;
-    }
-    if (agent !== undefined) {
-      renderAgentTranscript(aText, aLine, box, uLine, agent);
-    } else {
-      box.hidden = uLine.hidden && aLine.hidden;
-    }
-  },
+  onChatEvent: handleChatEvent,
+  onCallChange: syncCallUi,
   onHighlight: (payload) => applyVoiceHighlight(payload),
 });
 
@@ -1514,10 +1763,14 @@ function init() {
   initTheme();
   const savedLang = localStorage.getItem(STORAGE_KEY_LANG) || 'en';
   const savedVoiceLang = localStorage.getItem(STORAGE_KEY_VOICE_LANG) || savedLang;
+  state.autoSpeak = localStorage.getItem(STORAGE_KEY_AUTO_SPEAK) === '1';
+  voiceAgent.setAutoSpeak(state.autoSpeak);
+  updateAutoSpeakUi();
   fillForm(DEFAULT_PROFILE);
   applyLanguage(savedLang, false);
-  applyVoiceLanguage(savedVoiceLang);
-  if (getAIConfig().apiKey) voiceAgent.warmUpThinkingCue();
+  applyVoiceLanguage(savedVoiceLang, { resetCard: false });
+  renderChatThread();
+  voiceAgent.warmUpThinkingCue();
   initCityAutocomplete();
   loadCityDatabase();
 
@@ -1605,11 +1858,68 @@ function init() {
     renderActiveTab();
   });
 
-  // Voice Kundali Reader controls
-  document.getElementById('voiceReadBtn')?.addEventListener('click', () => {
+  // Live Voice Call controls (replaces Read Kundali)
+  document.getElementById('voiceCallBtn')?.addEventListener('click', () => {
     if (!state.chart) return;
     ensureChartsTabVisible();
-    voiceAgent.readKundali(state.chart);
+    if (voiceAgent.isCallActive()) {
+      state.callMinimized = false;
+      document.getElementById('callOverlay').hidden = false;
+      document.getElementById('callMiniPill').hidden = true;
+      return;
+    }
+    state.callMinimized = false;
+    voiceAgent.startCall(state.chart);
+  });
+
+  document.getElementById('callMinimizeBtn')?.addEventListener('click', () => {
+    if (!voiceAgent.isCallActive()) return;
+    state.callMinimized = true;
+    document.getElementById('callOverlay').hidden = true;
+    document.getElementById('callMiniPill').hidden = false;
+  });
+
+  document.getElementById('callExpandBtn')?.addEventListener('click', () => {
+    if (!voiceAgent.isCallActive()) return;
+    state.callMinimized = false;
+    document.getElementById('callOverlay').hidden = false;
+    document.getElementById('callMiniPill').hidden = true;
+  });
+
+  document.getElementById('callChartChip')?.addEventListener('click', () => {
+    state.callMinimized = true;
+    document.getElementById('callOverlay').hidden = true;
+    document.getElementById('callMiniPill').hidden = false;
+    ensureChartsTabVisible();
+    document.getElementById('workspaceContent')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  document.getElementById('callMuteMicBtn')?.addEventListener('click', () => {
+    voiceAgent.toggleCallMicMute(state.chart);
+  });
+  document.getElementById('callMiniMuteBtn')?.addEventListener('click', () => {
+    voiceAgent.toggleCallMicMute(state.chart);
+  });
+  document.getElementById('callMuteSpkBtn')?.addEventListener('click', () => {
+    voiceAgent.toggleCallSpeakerMute();
+  });
+  document.getElementById('callSpeakBtn')?.addEventListener('click', () => {
+    voiceAgent.interruptAndListen(state.chart);
+  });
+  document.getElementById('callEndBtn')?.addEventListener('click', () => {
+    voiceAgent.endCall();
+  });
+  document.getElementById('callMiniEndBtn')?.addEventListener('click', () => {
+    voiceAgent.endCall();
+  });
+
+  document.getElementById('callTypeForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('callTypeInput');
+    const q = input?.value.trim();
+    if (!q || !state.chart) return;
+    voiceAgent.sendInCallText(q, state.chart);
+    input.value = '';
   });
 
   document.getElementById('voiceAskBtn')?.addEventListener('click', () => {
@@ -1623,31 +1933,42 @@ function init() {
     voiceAgent.stop();
   });
 
-  document.getElementById('voiceLangEn')?.addEventListener('click', () => {
-    applyVoiceLanguage('en');
-    voiceAgent.warmUpThinkingCue();
+  document.getElementById('chatAutoSpeakBtn')?.addEventListener('click', () => {
+    state.autoSpeak = !state.autoSpeak;
+    localStorage.setItem(STORAGE_KEY_AUTO_SPEAK, state.autoSpeak ? '1' : '0');
+    voiceAgent.setAutoSpeak(state.autoSpeak);
+    updateAutoSpeakUi();
+    showToast(state.autoSpeak
+      ? (state.lang === 'hi' ? 'ऑटो लोकल आवाज़ चालू' : 'Auto local voice enabled for chat')
+      : (state.lang === 'hi' ? 'ऑटो आवाज़ बंद (▶ सुनें से चलाएँ)' : 'Auto voice off (tap ▶ Listen anytime)'));
   });
-  document.getElementById('voiceLangHinglish')?.addEventListener('click', () => {
-    applyVoiceLanguage('hinglish');
+
+  const switchLang = (lang) => {
+    applyVoiceLanguage(lang, { resetCard: false });
     voiceAgent.warmUpThinkingCue();
-  });
-  document.getElementById('voiceLangHi')?.addEventListener('click', () => {
-    applyVoiceLanguage('hi');
-    voiceAgent.warmUpThinkingCue();
-  });
+  };
+  document.getElementById('voiceLangEn')?.addEventListener('click', () => switchLang('en'));
+  document.getElementById('voiceLangHinglish')?.addEventListener('click', () => switchLang('hinglish'));
+  document.getElementById('voiceLangHi')?.addEventListener('click', () => switchLang('hi'));
+  document.getElementById('callLangEn')?.addEventListener('click', () => switchLang('en'));
+  document.getElementById('callLangHinglish')?.addEventListener('click', () => switchLang('hinglish'));
+  document.getElementById('callLangHi')?.addEventListener('click', () => switchLang('hi'));
 
   document.getElementById('voiceTextInput')?.addEventListener('focus', () => {
     voiceAgent.warmUpThinkingCue();
   });
 
-  // Text question form (works with local engine or BYOK Gemini AI)
+  // Real-time chat composer (works zero-API locally OR streaming Gemini text + local voice)
   document.getElementById('voiceTextForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const input = document.getElementById('voiceTextInput');
     const q = input?.value.trim();
     if (!q || !state.chart) return;
     ensureChartsTabVisible();
-    voiceAgent.askText(q, state.chart);
+    voiceAgent.askText(q, state.chart, {
+      isCall: voiceAgent.isCallActive(),
+      speak: voiceAgent.isCallActive() || state.autoSpeak,
+    });
     input.value = '';
   });
 
@@ -1734,32 +2055,10 @@ function init() {
     showToast('Removed saved API key from browser');
   });
 
-  // Detailed consultation card controls (Listen Full / Copy / Clear)
-  document.getElementById('vtListenFullBtn')?.addEventListener('click', () => {
-    voiceAgent.speakFullLastAnswer();
-  });
-
-  document.getElementById('vtCopyBtn')?.addEventListener('click', async () => {
-    const txt = voiceAgent.lastFullAnswer || document.getElementById('vtAgentText')?.innerText || '';
-    if (!txt) return;
-    try {
-      await navigator.clipboard.writeText(txt);
-      showToast(state.lang === 'hi' ? 'परामर्श कॉपी हो गया' : 'Consultation copied');
-    } catch {
-      showToast(state.lang === 'hi' ? 'कॉपी नहीं हो सका' : 'Could not copy text');
-    }
-  });
-
-  document.getElementById('vtClearBtn')?.addEventListener('click', () => {
-    voiceAgent.stop();
+  document.getElementById('chatClearBtn')?.addEventListener('click', () => {
+    if (!voiceAgent.isCallActive()) voiceAgent.stop();
     voiceAgent.resetHistory();
-    const box = document.getElementById('voiceTranscript');
-    const uLine = document.getElementById('vtUserLine');
-    const aLine = document.getElementById('vtAgentLine');
-    if (uLine) uLine.hidden = true;
-    if (aLine) aLine.hidden = true;
-    if (box) box.hidden = true;
-    showToast(state.lang === 'hi' ? 'चैट साफ़ हो गई' : 'Consultation cleared');
+    showToast(state.lang === 'hi' ? 'चैट साफ़ हो गई' : 'Chat cleared');
   });
 
   updateAiBadge();

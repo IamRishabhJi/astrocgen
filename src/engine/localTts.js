@@ -325,8 +325,14 @@ async function phonemizeText(text, espeakVoice, urls) {
  * Synthesizes a single text chunk locally into Float32 mono PCM audio (zero network after 1-time cache!).
  */
 export async function synthesizeLocalSpeech(text, voicePref, lang = 'en', onProgress) {
-  const clean = String(text || '').trim();
-  if (!clean) return { float32Pcm: new Float32Array(0), sampleRate: 22050, voiceId: '' };
+  const clean = String(text || '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ')
+    .replace(/[*_`~#<>|[\]{}]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean || !/[\p{L}\p{N}]/u.test(clean)) {
+    return { float32Pcm: new Float32Array(0), sampleRate: 22050, voiceId: '' };
+  }
 
   const voiceId = resolveVoiceId(voicePref, lang);
   const entry = await ensureLocalVoiceReady(voiceId, onProgress);

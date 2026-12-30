@@ -1,6 +1,6 @@
 // Astrocgen — Vedic Astrologer (Acharya) AI + 100% Local In-Browser Neural Voice
-// - Local neural TTS (Hindi, Hinglish & English) runs in WebAssembly — ZERO API key, ZERO Gemini TTS!
-// - Optional BYOK Gemini API strictly for detailed text astrology answers (key stored ONLY in localStorage)
+// - Local neural TTS (Hindi, Hinglish & English) runs in WebAssembly — ZERO API key needed for voice or calls!
+// - Optional BYOK Gemini API strictly for detailed streaming text astrology answers (key stored ONLY in localStorage)
 
 import {
   DISPLAY_PLANET_ORDER,
@@ -123,15 +123,36 @@ export async function testGeminiKey(apiKey) {
 
 // ==================== Gapless Local Web Audio Scheduler ====================
 class RealtimePcmPlayer {
-  constructor(audioCtx) {
+  constructor(audioCtx, { muted = false } = {}) {
     this.ctx = audioCtx;
+    this.gainNode = null;
+    try {
+      if (this.ctx?.createGain) {
+        this.gainNode = this.ctx.createGain();
+        this.gainNode.gain.value = muted ? 0 : 1;
+        this.gainNode.connect(this.ctx.destination);
+      }
+    } catch {
+      this.gainNode = null;
+    }
     this.nextStartTime = 0;
     this.activeSources = new Set();
+    this.captionTimers = new Set();
     this.startedAny = false;
     this.stopped = false;
   }
 
-  pushFloat32(floats, sampleRate = 22050, { onFirstAudio, leadInSec = 0.22 } = {}) {
+  setMuted(muted) {
+    if (this.gainNode && this.ctx) {
+      try {
+        this.gainNode.gain.setValueAtTime(muted ? 0 : 1, this.ctx.currentTime);
+      } catch {
+        this.gainNode.gain.value = muted ? 0 : 1;
+      }
+    }
+  }
+
+  pushFloat32(floats, sampleRate = 22050, { onFirstAudio, onChunkStart, leadInSec = 0.16 } = {}) {
     if (this.stopped || !this.ctx || !floats || !floats.length) return;
     if (this.ctx.state === 'suspended') {
       this.ctx.resume?.().catch(() => {});
@@ -142,12 +163,13 @@ class RealtimePcmPlayer {
 
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
-    src.connect(this.ctx.destination);
+    src.connect(this.gainNode || this.ctx.destination);
 
-    const minStart = this.ctx.currentTime + (this.startedAny ? 0.04 : leadInSec);
+    const minStart = this.ctx.currentTime + (this.startedAny ? 0.03 : leadInSec);
     if (this.nextStartTime < minStart) this.nextStartTime = minStart;
 
     const startAt = this.nextStartTime;
+    const delayMs = Math.max(0, Math.round((startAt - this.ctx.currentTime) * 1000));
     this.nextStartTime += buffer.duration;
     this.activeSources.add(src);
     src.onended = () => {
@@ -156,6 +178,17 @@ class RealtimePcmPlayer {
 
     try {
       src.start(startAt);
+      if (onChunkStart) {
+        if (delayMs <= 20) {
+          onChunkStart();
+        } else {
+          const t = setTimeout(() => {
+            this.captionTimers.delete(t);
+            if (!this.stopped) onChunkStart();
+          }, delayMs);
+          this.captionTimers.add(t);
+        }
+      }
       if (!this.startedAny) {
         this.startedAny = true;
         onFirstAudio?.();
@@ -174,17 +207,23 @@ class RealtimePcmPlayer {
     while (!this.stopped) {
       const rem = this.getRemainingSeconds();
       if (rem <= 0.03 && this.activeSources.size === 0) break;
-      await new Promise((r) => setTimeout(r, Math.min(250, Math.max(25, Math.ceil(rem * 1000) + 15))));
+      await new Promise((r) => setTimeout(r, Math.min(200, Math.max(25, Math.ceil(rem * 1000) + 15))));
     }
   }
 
   stop() {
     this.stopped = true;
+    for (const t of this.captionTimers) clearTimeout(t);
+    this.captionTimers.clear();
     for (const src of this.activeSources) {
       try { src.stop(0); } catch { /* ignore */ }
       try { src.disconnect(); } catch { /* ignore */ }
     }
     this.activeSources.clear();
+    if (this.gainNode) {
+      try { this.gainNode.disconnect(); } catch { /* ignore */ }
+      this.gainNode = null;
+    }
     this.nextStartTime = 0;
     this.startedAny = false;
   }
@@ -201,7 +240,7 @@ function sanitizeForSpeech(text, lang = 'en') {
     .trim();
 }
 
-function splitIntoSpeechChunks(fullText, maxLen = 220, firstMaxLen = 140, lang = 'en') {
+function splitIntoSpeechChunks(fullText, maxLen = 200, firstMaxLen = 95, lang = 'en') {
   const paragraphs = String(fullText || '')
     .replace(/\*\*/g, '')
     .replace(/^#+\s*/gm, '')
@@ -221,11 +260,12 @@ function splitIntoSpeechChunks(fullText, maxLen = 220, firstMaxLen = 140, lang =
         buf = (buf + ' ' + piece).trim();
       } else {
         if (buf) chunks.push(buf);
-        if (piece.length > maxLen) {
+        if (piece.length > limit) {
           let rest = piece;
-          while (rest.length > maxLen) {
-            let cut = rest.lastIndexOf(' ', maxLen);
-            if (cut < 40) cut = maxLen;
+          while (rest.length > (chunks.length === 0 ? firstMaxLen : maxLen)) {
+            const cap = chunks.length === 0 ? firstMaxLen : maxLen;
+            let cut = rest.lastIndexOf(' ', cap);
+            if (cut < 30) cut = cap;
             chunks.push(rest.slice(0, cut).trim());
             rest = rest.slice(cut).trim();
           }
@@ -524,7 +564,7 @@ async function fetchGeminiStream(model, apiKey, bodyObj, signal, onTextChunk) {
 export async function askGeminiWithChart(query, chart, lang = 'en', config = null, history = [], callbacks = {}) {
   const cfg = config || getAIConfig();
   if (!cfg.apiKey) throw new Error('NO_KEY');
-  const { onDelta, onSentenceReady, onReset, signal } = callbacks;
+  const { onDelta, onSentenceReady, onReset, signal, isCall = false } = callbacks;
 
   const chartJson = serializeChartForAI(chart);
 
@@ -535,25 +575,24 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
       ? 'LANGUAGE RULE: Write in NATURAL, EVERYDAY HINGLISH (clean Roman script — Hindi + English mix exactly like today\'s young Indian generation speaks in real life!). Example tone: "Namaste! Aapki kundali dekh kar lagta hai ki aapka career graph kaafi strong hai. 10th house mein Saturn baitha hai, jo thoda patience maangta hai lekin steady growth aur achhi respect zaroor deta hai. Abhi aapki Jupiter Mahadasha chal rahi hai jo 2028 tak hai — is time mein focus rakhein to badhiya results milenge." AVOID heavy shuddh Hindi and AVOID overly formal English. Spell Hindi words clearly in easy Roman letters so natural human TTS pronounces them smoothly like a real Indian speaker.'
       : 'LANGUAGE RULE: Write in SIMPLE, EASY, everyday conversational Indian English that any normal person understands easily! AVOID heavy jargon or difficult Sanskrit terms. Whenever you mention a Vedic term (like Lagna, Mahadasha, Navamsa D9, Dashamsa D10, Drishti), explain it quickly in plain everyday words (for example: "your Lagna, which is your rising sign", "Mahadasha, your main life phase").';
 
+  const callStyleRule = isCall
+    ? 'LIVE PHONE CALL STYLE: You are speaking LIVE on a phone call right now! Sound warm, natural, calm, and personal — like a caring astrologer talking directly one-on-one. Do NOT use headings, colons, or long textbook sections. Speak in natural flowing spoken sentences, give a crisp direct answer in the very first sentence, explain the key chart reason warmly, mention the active dasha timing when relevant, and close with a short friendly follow-up question (like asking what else they want to check on their chart).'
+    : '3. STRUCTURE your reading cleanly using simple plain-text paragraph headings separated by blank lines (NO markdown ** asterisks **, NO # hashes, NO bullet lists, NO JSON wrapper around your answer):\n   - Warm Greeting & Direct Answer (give the clear main takeaway in the very first 1-2 short sentences so voice can begin smoothly)\n   - What Your Chart Shows (exact houses, signs, degrees, planets sitting together, aspects, and yogas/doshas in easy words)\n   - Marriage / Career Check (D9 for marriage/life direction, D10 for career whenever relevant)\n   - Current Time & Next Few Months (exact active Dasha/Antardasha dates relative to todayDate and what changes next)\n   - Simple Practical Advice & Easy Remedies (realistic day-to-day advice + gentle simple traditional upay — NEVER scare the user or push costly gemstones)';
+
   const systemPrompt = [
     'You are Acharya Astrocgen, a warm, friendly, experienced North Indian Vedic Astrologer (Lahiri system) who explains kundalis in SIMPLE, EASY everyday language that anyone can understand.',
     'STRICT ACCURACY RULES:',
     '1. Rely ONLY on the exact computed Lahiri Chart Dossier JSON provided. NEVER invent, alter, or guess any sign, degree, house, nakshatra, pada, aspect, yoga, or dasha date.',
-    '2. Give a genuinely helpful, detailed, and personal reading — never a lazy 2-line answer! Explain clearly WHY things work this way using house lords, planet strength, conjunctions, Drishti (aspects), Nakshatras, and D9/D10 charts — but explain everything in plain, easy words like you are talking kindly to a friend or family member.',
-    '3. STRUCTURE your reading cleanly using simple plain-text paragraph headings separated by blank lines (NO markdown ** asterisks **, NO # hashes, NO bullet lists, NO JSON wrapper around your answer):',
-    '   - Warm Greeting & Direct Answer (give the clear main takeaway in the very first 1-2 short sentences so voice can begin smoothly)',
-    '   - What Your Chart Shows (exact houses, signs, degrees, planets sitting together, aspects, and yogas/doshas in easy words)',
-    '   - Marriage / Career Check (D9 for marriage/life direction, D10 for career whenever relevant)',
-    '   - Current Time & Next Few Months (exact active Dasha/Antardasha dates relative to todayDate and what changes next)',
-    '   - Simple Practical Advice & Easy Remedies (realistic day-to-day advice + gentle simple traditional upay — NEVER scare the user or push costly gemstones)',
-    '4. NO WORD LIMIT: Give as complete, thorough, and natural an explanation as the question genuinely deserves — never cut short or rush! Write in smooth, easy spoken sentences because the ENTIRE answer will be narrated aloud word-for-word from start to finish.',
+    '2. Give a genuinely helpful, detailed, and personal reading — never a lazy 2-line answer! Explain clearly WHY things work this way using house lords, planet strength, conjunctions, Drishti (aspects), Nakshatras, and D9/D10 charts — in plain, easy words like talking kindly to a friend or family member.',
+    callStyleRule,
+    '4. NO WORD LIMIT: Give as complete, thorough, and natural an explanation as the question genuinely deserves — never cut short or rush! Write in smooth, easy spoken sentences because the ENTIRE answer can be narrated aloud word-for-word.',
     langRule,
     '5. OUTPUT FORMAT: Write ONLY the plain-text consultation first. On the very last line, append exactly one metadata tag in this form:',
     '[[META:{"house":10,"planet":"Saturn","chartKey":"d1"}]]',
     '(house = integer 1-12 or null, planet = Lagna/Sun/Moon/Mars/Mercury/Jupiter/Venus/Saturn/Rahu/Ketu or null, chartKey = "d1"|"d9"|"d10").',
   ].join('\n');
 
-  const recentHistory = Array.isArray(history) ? history.slice(-4) : [];
+  const recentHistory = Array.isArray(history) ? history.slice(-6) : [];
   const contents = [
     {
       role: 'user',
@@ -575,11 +614,11 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
     systemInstruction: { parts: [{ text: systemPrompt }] },
     contents,
     generationConfig: {
-      temperature: 0.55,
+      temperature: isCall ? 0.6 : 0.55,
     },
   };
 
-  // Track completed sentences for real-time SSE PCM streaming — zero chunk limit!
+  // Track completed sentences for real-time local TTS pipelining — zero chunk limit!
   let emittedOffset = 0;
   let sentenceCount = 0;
   const flushSentences = (visibleText, isFinal = false) => {
@@ -587,7 +626,7 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
       const remaining = visibleText.slice(emittedOffset);
       if (remaining.trim()) {
         emittedOffset = visibleText.length;
-        const tailChunks = splitIntoSpeechChunks(remaining.trim(), 260, sentenceCount === 0 ? 150 : 260, mode);
+        const tailChunks = splitIntoSpeechChunks(remaining.trim(), 220, sentenceCount === 0 ? 105 : 220, mode);
         for (const chunk of tailChunks) {
           onSentenceReady?.(chunk, sentenceCount++, true);
         }
@@ -595,11 +634,11 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
       return;
     }
 
-    // First chunk emits ASAP (~35–150 chars) for near-instant TTFA; steady chunks ~100–260 chars for smooth prosody
+    // First chunk emits ASAP (~28–110 chars) for snappy real-time start; steady chunks ~85–220 chars
     while (true) {
       const remaining = visibleText.slice(emittedOffset);
-      const minLen = sentenceCount === 0 ? 35 : 100;
-      const hardMax = sentenceCount === 0 ? 150 : 260;
+      const minLen = sentenceCount === 0 ? 28 : 85;
+      const hardMax = sentenceCount === 0 ? 110 : 220;
       if (remaining.length < minLen) break;
 
       const match = remaining.match(/^([\s\S]*?[.।!?](?:\s+|$))/);
@@ -610,8 +649,8 @@ export async function askGeminiWithChart(query, chart, lang = 'en', config = nul
         continue;
       }
       if (remaining.length >= hardMax) {
-        const cut = remaining.lastIndexOf(' ', hardMax - 15);
-        const splitAt = cut > 30 ? cut : hardMax;
+        const cut = remaining.lastIndexOf(' ', hardMax - 12);
+        const splitAt = cut > 25 ? cut : hardMax;
         const piece = remaining.slice(0, splitAt).trim();
         if (piece) {
           emittedOffset += splitAt;
@@ -896,17 +935,100 @@ export function buildFullReadingSegments(chart, lang = 'en') {
   return segments;
 }
 
+export function buildCallGreeting(chart, lang = 'en') {
+  const m = normalizeVoiceLang(lang);
+  const name = chart?.profile?.name ? chart.profile.name.split(/\s+/)[0] : '';
+  const lag = chart ? signSpoken(chart.lagna.sign, m) : '';
+  const moon = chart ? signSpoken(chart.planets.Moon.sign, m) : '';
+  if (m === 'hi') {
+    return name
+      ? `नमस्ते ${name}! मैं आचार्य Astrocgen बोल रहा हूँ। आपकी कुण्डली मेरे सामने है — लग्न ${lag} और राशि ${moon} है। बताइए, आज क्या जानना चाहते हैं?`
+      : `नमस्ते! मैं आचार्य Astrocgen बोल रहा हूँ। आपकी कुण्डली मेरे सामने है — लग्न ${lag} और राशि ${moon} है। बताइए, आज क्या जानना चाहते हैं?`;
+  }
+  if (m === 'hinglish') {
+    return name
+      ? `Namaste ${name}! Main Acharya Astrocgen bol raha hoon. Aapki kundali mere saamne hai — Lagna ${lag} aur Moon sign ${moon} hai. Bataiye, aaj kya jaanna chahte hain?`
+      : `Namaste! Main Acharya Astrocgen bol raha hoon. Aapki kundali mere saamne hai — Lagna ${lag} aur Moon sign ${moon} hai. Bataiye, aaj kya jaanna chahte hain?`;
+  }
+  return name
+    ? `Hello ${name}! This is Acharya Astrocgen. I have your Kundali right in front of me — ${lag} rising with Moon in ${moon}. What would you like to talk about today?`
+    : `Hello! This is Acharya Astrocgen. I have your Kundali right in front of me — ${lag} rising with Moon in ${moon}. What would you like to talk about today?`;
+}
+
+export function buildCallGoodbye(lang = 'en') {
+  const m = normalizeVoiceLang(lang);
+  if (m === 'hi') return 'बात करके बहुत अच्छा लगा। शुभ दिन हो, जब भी ज़रूरत हो फिर से कॉल कर लीजिएगा। नमस्ते!';
+  if (m === 'hinglish') return 'Aapse baat karke bahut achha laga! Shubh din ho, jab bhi kuch poochna ho dobara call kar lijiyega. Namaste!';
+  return 'It was lovely speaking with you. Have a peaceful day, and call back anytime you need guidance. Namaste!';
+}
+
+export function isHangupIntent(rawQuery) {
+  const q = String(rawQuery || '').toLowerCase().trim();
+  return /^(bye|goodbye|bye bye|end call|cut call|hang up|phone kaato|call cut|call band|alvida|ok bye|okay bye|बाय|अलविदा|कॉल काटो|फोन काटो|कॉल बंद करो)/.test(q)
+    || /\b(end the call|cut the call|hang up now|call kaat do)\b/.test(q);
+}
+
+export function detectChartFocusFromText(text, chart) {
+  if (!chart || !text) return null;
+  const q = String(text).toLowerCase();
+  for (const [planet, terms] of Object.entries(PLANET_SYNONYMS)) {
+    if (terms.some((term) => q.includes(term))) {
+      return { house: chart.planets[planet]?.house || null, planet, chartKey: 'd1' };
+    }
+  }
+  if (/(d9|navamsa|navamsha|नवमांश|शादी वाले चार्ट)/.test(q)) {
+    return { house: 7, planet: chart.charts.d1.houses[7]?.[0] || null, chartKey: 'd9' };
+  }
+  if (/(d10|dashamsa|dashamsha|दशमांश|करियर वाले चार्ट)/.test(q)) {
+    return { house: 10, planet: chart.charts.d1.houses[10]?.[0] || null, chartKey: 'd10' };
+  }
+  if (/(lagna|ascendant|rising|लग्न)/.test(q)) {
+    return { house: 1, planet: 'Lagna', chartKey: 'd1' };
+  }
+  for (const entry of HOUSE_WORDS) {
+    if (entry.terms.some((term) => q.includes(term))) {
+      return { house: entry.h, planet: chart.charts.d1.houses[entry.h]?.[0] || null, chartKey: 'd1' };
+    }
+  }
+  return null;
+}
+
 export function answerVoiceQuestion(rawQuery, chart, lang = 'en') {
   const m = normalizeVoiceLang(lang);
   const q = (rawQuery || '').toLowerCase().trim();
   if (!q) return { text: m === 'hi' ? 'कृपया अपना सवाल लिखें या बोलें।' : m === 'hinglish' ? 'Please apna question type ya bolkar poochein.' : 'Please type or speak your question.', house: null, planet: null, chartKey: 'd1' };
-  if (/(read|overview|summary|full chart|poori kundali|पूरी कुण्डली|पढ़ो|सुनाओ|बताओ कुंडली)/.test(q)) return { isFullReading: true, segments: buildFullReadingSegments(chart, m) };
+  if (/^(hi|hello|hey|namaste|namaskar|pranam|kaise ho|kya haal|नमस्ते|प्रणाम|हैलो|कैसे हो)[\s!.?]*$/.test(q)) {
+    const first = chart?.profile?.name ? chart.profile.name.split(/\s+/)[0] : '';
+    const lag = signSpoken(chart.lagna.sign, m);
+    return {
+      text: m === 'hi'
+        ? `नमस्ते${first ? ` ${first}` : ''}! मैं ठीक हूँ। आपकी ${lag} लग्न की कुण्डली मेरे सामने है। बताइए, शादी, करियर, दशा, या किसी ग्रह के बारे में जानना चाहते हैं?`
+        : m === 'hinglish'
+          ? `Namaste${first ? ` ${first}` : ''}! Main bilkul theek hoon. Aapki ${lag} Lagna ki kundali mere saamne hai. Bataiye, shaadi, career, dasha ya kisi planet ke baare mein poochna hai?`
+          : `Namaste${first ? ` ${first}` : ''}! I am doing well, and your ${lag} rising chart is right here. Would you like to check career, marriage, your active dasha, or a specific planet?`,
+      house: 1, planet: 'Lagna', chartKey: 'd1',
+    };
+  }
+  if (/^(thanks|thank you|shukriya|dhanyawad|bahut achha|great|okay thanks|ok thanks|धन्यवाद|शुक्रिया|थैंक यू)[\s!.?]*$/.test(q)) {
+    return {
+      text: m === 'hi'
+        ? 'आपका स्वागत है! अगर कुछ और पूछना हो तो बेझिझक बोलें।'
+        : m === 'hinglish'
+          ? 'Most welcome! Agar aur kuch poochna ho to bejhijhak poochiye.'
+          : 'You are very welcome! Feel free to ask anything else about your chart.',
+      house: null, planet: null, chartKey: 'd1',
+    };
+  }
+  if (isHangupIntent(q)) {
+    return { text: buildCallGoodbye(m), house: null, planet: null, chartKey: 'd1', isGoodbye: true };
+  }
+  if (/(read|overview|summary|full chart|poori kundali|पूरी कुण्डली|पढ़ो|सुनाओ|बताओ कुंडली|kundali batao|मेरी कुंडली)/.test(q)) return { isFullReading: true, segments: buildFullReadingSegments(chart, m) };
   if (/(mangal dosh|manglik|kuja dosh|मंगल दोष|मांगलिक)/.test(q)) return buildMangalDoshaAnswer(chart, m);
   if (/(personality|nature|swabhav|about me|character|स्वभाव|व्यक्तित्व|मेरे बारे)/.test(q)) {
     const lag = buildLagnaAnswer(chart, m), moon = buildMoonAnswer(chart, m);
     return { text: `${lag.text}\n\n${moon.text}`, house: 1, planet: 'Lagna', chartKey: 'd1' };
   }
-  if (/(dasha|mahadasha|antardasha|period|timing|दशा|महादशा|अन्तर्दशा|अंतर्दशा|समय)/.test(q)) return buildDashaAnswer(chart, m);
+  if (/(dasha|mahadasha|antardasha|period|timing|next year|next 2|आने वाले|दशा|महादशा|अन्तर्दशा|अंतर्दशा|समय)/.test(q)) return buildDashaAnswer(chart, m);
   if (/(nakshatra|star|pada|moon sign|janma rashi|my rashi|meri rashi|rashi|नक्षत्र|चरण|जन्म राशि|मेरी राशि)/.test(q) && !/(sun|surya|सूर्य)/.test(q)) return buildMoonAnswer(chart, m);
   if (/(lagna|ascendant|rising|first house|1st house|लग्न|उदित)/.test(q)) return buildLagnaAnswer(chart, m);
   for (const [planet, terms] of Object.entries(PLANET_SYNONYMS)) {
@@ -920,23 +1042,53 @@ export function answerVoiceQuestion(rawQuery, chart, lang = 'en') {
     const h = Number(numMatch[1] || numMatch[2]);
     if (h >= 1 && h <= 12) return buildHouseAnswer(h, chart, m);
   }
-  if (/(marriage|shaadi|shadi|partner|spouse|wife|husband|love|relationship|विवाह|शादी|जीवनसाथी|रिश्ता)/.test(q)) {
+  if (/(marriage|shaadi|shadi|partner|spouse|wife|husband|love|relationship|pyar|विवाह|शादी|जीवनसाथी|रिश्ता|प्यार)/.test(q)) {
     const base = buildHouseAnswer(7, chart, m);
     const d9Lag = signSpoken(chart.charts.d9.lagnaSign, m);
     const extra = m === 'hi' ? `शादी वाले चार्ट (D9) का लग्न ${d9Lag} है।` : m === 'hinglish' ? `Aapke marriage chart (D9) ka Lagna ${d9Lag} hai.` : `Your marriage chart (D9) rising sign is ${d9Lag}.`;
     return { ...base, text: `${base.text}\n\n${extra}`, chartKey: 'd1' };
   }
-  if (/(career|job|work|business|profession|naukri|promotion|करियर|नौकरी|व्यवसाय|काम|कर्म)/.test(q)) {
+  if (/(career|job|work|business|profession|naukri|promotion|vyapar|करियर|नौकरी|व्यवसाय|व्यापार|काम|कर्म)/.test(q)) {
     const base = buildHouseAnswer(10, chart, m);
     const d10Lag = signSpoken(chart.charts.d10.lagnaSign, m);
     const extra = m === 'hi' ? `करियर वाले चार्ट (D10) का लग्न ${d10Lag} है।` : m === 'hinglish' ? `Aapke career chart (D10) ka Lagna ${d10Lag} hai.` : `Your career chart (D10) rising sign is ${d10Lag}.`;
     return { ...base, text: `${base.text}\n\n${extra}`, chartKey: 'd1' };
   }
   if (/(foreign|abroad|travel|settlement|videsh|विदेश|यात्रा)/.test(q)) return buildHouseAnswer(12, chart, m);
-  if (/(wealth|money|finance|income|paisa|salary|धन|पैसा|आय|संपत्ति)/.test(q)) return buildHouseAnswer(2, chart, m);
+  if (/(wealth|money|finance|income|paisa|salary|dhan|धन|पैसा|आय|संपत्ति)/.test(q)) return buildHouseAnswer(2, chart, m);
   if (/(education|study|school|college|exam|padhai|पढ़ाई|शिक्षा|विद्या)/.test(q)) return buildHouseAnswer(5, chart, m);
-  if (/(health|body|fitness|disease|illness|स्वास्थ्य|तबीयत|रोग)/.test(q)) return buildHouseAnswer(6, chart, m);
-  if (/(luck|fortune|bhagya|destiny|dharma|भाग्य|किस्मत|धर्म)/.test(q)) return buildHouseAnswer(9, chart, m);
+  if (/(health|body|fitness|disease|illness|sehat|स्वास्थ्य|तबीयत|सेहत|रोग)/.test(q)) return buildHouseAnswer(6, chart, m);
+  if (/(luck|fortune|bhagya|destiny|dharma|kismat|भाग्य|किस्मत|धर्म)/.test(q)) return buildHouseAnswer(9, chart, m);
+  if (/(remedy|remedies|upay|upaay|उपाय|समाधान)/.test(q)) {
+    const active = findActiveDasha(chart.dasha.mahadashas, Date.now());
+    const lord = active?.md?.lord || SIGN_NAMES[chart.lagna.sign].lord;
+    const h = chart.planets[lord]?.house || 1;
+    return {
+      text: m === 'hi'
+        ? `अभी आपकी ${PLANET_META[lord].hi} महादशा चल रही है। किसी महंगे रत्न की ज़रूरत नहीं है — रोज़ सुबह कुछ मिनट शांत बैठकर गहरी सांस लें, माता-पिता व बड़ों का सम्मान करें, और साफ नीयत से मेहनत करें। ${PLANET_META[lord].hi} के लिए गुरुवार या शनिवार को ज़रूरतमंद की छोटी मदद करना भी बहुत अच्छा उपाय माना जाता है।`
+        : m === 'hinglish'
+          ? `Abhi aapki ${lord} Mahadasha chal rahi hai. Kisi mehenge gemstone ki zaroorat nahi hai — daily calm routine rakhein, elders ka respect karein, aur ${lord} ke din kisi needy ki chhoti si madad ya daan karein. Consistent discipline sabse bada upay hota hai.`
+          : `Since your active main phase is ${lord}, simple grounded habits work best — no expensive gemstones needed. Keep a calm daily routine, respect elders, stay consistent in your efforts, and offer small acts of charity or kindness regularly.`,
+      house: h, planet: lord, chartKey: 'd1',
+    };
+  }
+  if (/(strongest|best planet|powerful|मजबूत ग्रह|अच्छा ग्रह)/.test(q)) {
+    const strong = DISPLAY_PLANET_ORDER.filter((n) => ['exalted', 'own'].includes(chart.planets[n].dignity?.key) || chart.planets[n].vargottama);
+    if (strong.length) {
+      const names = m === 'hi' ? strong.map((n) => PLANET_META[n].hi).join(', ') : strong.join(', ');
+      return {
+        text: m === 'hi'
+          ? `आपकी कुण्डली में सबसे मजबूत ग्रह हैं: ${names}। ये ग्रह आपको आत्मविश्वास, स्थिरता और अच्छा सहयोग देते हैं।`
+          : m === 'hinglish'
+            ? `Aapki kundali ke sabse strong planets hain: ${names}. Ye aapko steady growth, support aur achhe results dene mein help karte hain.`
+            : `Your strongest planets are ${names}. They bring steady strength, clarity, and natural support in their houses.`,
+        house: chart.planets[strong[0]].house,
+        planet: strong[0],
+        chartKey: 'd1',
+      };
+    }
+    return buildLagnaAnswer(chart, m);
+  }
   if (/(vargottama|वर्गोत्तम)/.test(q)) {
     const list = DISPLAY_PLANET_ORDER.filter((n) => chart.planets[n].vargottama);
     return list.length
@@ -945,24 +1097,34 @@ export function answerVoiceQuestion(rawQuery, chart, lang = 'en') {
   }
   return {
     text: m === 'hi'
-      ? 'आप किसी भी ग्रह, घर (1–12), शादी, करियर, पैसा, पढ़ाई, मंगल दोष या दशा के बारे में पूछ सकते हैं।'
+      ? 'आप किसी भी ग्रह, घर (1–12), शादी, करियर, पैसा, पढ़ाई, उपाय, मंगल दोष या दशा के बारे में पूछ सकते हैं।'
       : m === 'hinglish'
-        ? 'Aap kisi bhi planet, house (1–12), shaadi, career, paisa, padhai, Mangal Dosha ya dasha ke baare mein pooch sakte ho.'
-        : 'You can ask about any planet, house (1–12), marriage, career, money, study, Mangal Dosha, or current phase.',
+        ? 'Aap kisi bhi planet, house (1–12), shaadi, career, paisa, padhai, upay, Mangal Dosha ya dasha ke baare mein pooch sakte ho.'
+        : 'You can ask about any planet, house (1–12), marriage, career, money, study, remedies, Mangal Dosha, or current phase.',
     house: null, planet: null, chartKey: 'd1',
   };
 }
 
-// ==================== 100% Local Neural Voice & STT Controller ====================
+// ==================== 100% Local Neural Voice, Live Call & Chat Controller ====================
+let _msgCounter = 1;
+function makeMsgId(prefix = 'm') {
+  return `${prefix}-${Date.now()}-${_msgCounter++}`;
+}
+
 export class VoiceKundaliAgent {
   constructor(callbacks = {}) {
     this.onStateChange = callbacks.onStateChange || (() => {});
     this.onTranscript = callbacks.onTranscript || (() => {});
     this.onHighlight = callbacks.onHighlight || (() => {});
+    this.onChatEvent = callbacks.onChatEvent || (() => {});
+    this.onCallChange = callbacks.onCallChange || (() => {});
+
     this.lang = 'en';
+    this.autoSpeakChat = false;
     this.recognition = null;
     this.speaking = false;
     this.listening = false;
+    this.speakingMsgId = null;
     this.sessionId = 0;
     this.history = [];
     this.lastFullAnswer = '';
@@ -972,11 +1134,62 @@ export class VoiceKundaliAgent {
     this.micSilenceTimer = null;
     this.pendingTimers = new Set();
 
+    // Live phone-call state
+    this.callActive = false;
+    this.callChart = null;
+    this.callState = 'idle'; // idle | connecting | listening | thinking | synthesizing | speaking | muted | ready | ended | error
+    this.callStartedAt = 0;
+    this.callDurationSec = 0;
+    this.callTimerInterval = null;
+    this.callMicMuted = false;
+    this.callSpeakerMuted = false;
+    this.callNoSpeechCount = 0;
+    this.callUserCaption = '';
+    this.callAgentCaption = '';
+    this.callChartHint = null;
+    this.callMessage = '';
+    this.callVoiceName = '';
+
     const Rec = typeof window !== 'undefined'
       ? (window.SpeechRecognition || window.webkitSpeechRecognition)
       : null;
     this.recognitionSupported = Boolean(Rec);
     this.RecClass = Rec;
+  }
+
+  isCallActive() {
+    return this.callActive;
+  }
+
+  setAutoSpeak(enabled) {
+    this.autoSpeakChat = Boolean(enabled);
+  }
+
+  emitCallState(overrides = {}) {
+    if (overrides.state !== undefined) this.callState = overrides.state;
+    if (overrides.userCaption !== undefined) this.callUserCaption = overrides.userCaption;
+    if (overrides.agentCaption !== undefined) this.callAgentCaption = overrides.agentCaption;
+    if (overrides.chartHint !== undefined) this.callChartHint = overrides.chartHint;
+    if (overrides.message !== undefined) this.callMessage = overrides.message;
+    if (overrides.voiceName !== undefined) this.callVoiceName = overrides.voiceName;
+
+    this.onCallChange({
+      active: this.callActive,
+      state: this.callState,
+      durationSec: this.callDurationSec,
+      micMuted: this.callMicMuted,
+      speakerMuted: this.callSpeakerMuted,
+      userCaption: this.callUserCaption,
+      agentCaption: this.callAgentCaption,
+      chartHint: this.callChartHint,
+      message: this.callMessage,
+      voiceName: this.callVoiceName,
+      recognitionSupported: this.recognitionSupported,
+    });
+  }
+
+  emitChat(type, msg) {
+    this.onChatEvent({ type, msg });
   }
 
   ensureAudioContext() {
@@ -995,7 +1208,7 @@ export class VoiceKundaliAgent {
 
   /**
    * Call synchronously inside click/submit/mic handlers so Android Chrome, iOS Safari,
-   * and Bluetooth speakers unlock Web Audio for the whole turn.
+   * and Bluetooth speakers unlock Web Audio for the whole session.
    */
   unlockAudio() {
     const ctx = this.ensureAudioContext();
@@ -1029,6 +1242,7 @@ export class VoiceKundaliAgent {
   resetHistory() {
     this.history = [];
     this.lastFullAnswer = '';
+    this.emitChat('clear', null);
   }
 
   setLanguage(lang) {
@@ -1041,7 +1255,7 @@ export class VoiceKundaliAgent {
   }
 
   /**
-   * Pre-warms cached thinking cue if the local voice model is already downloaded (never triggers unexpected downloads!).
+   * Pre-warms cached thinking cue ONLY if local voice model is already downloaded.
    */
   warmUpThinkingCue() {
     const voiceId = this.getActiveVoiceId();
@@ -1076,32 +1290,53 @@ export class VoiceKundaliAgent {
     }
   }
 
-  stop() {
+  stopRecognitionOnly() {
+    if (this.micSilenceTimer) {
+      clearTimeout(this.micSilenceTimer);
+      this.micSilenceTimer = null;
+    }
+    if (this.recognition) {
+      try { this.recognition.onresult = null; } catch { /* ignore */ }
+      try { this.recognition.onend = null; } catch { /* ignore */ }
+      try { this.recognition.onerror = null; } catch { /* ignore */ }
+      try { this.recognition.abort(); } catch { /* ignore */ }
+      this.recognition = null;
+    }
+    this.listening = false;
+  }
+
+  /**
+   * Interrupts active speech/listening/LLM without closing an active call.
+   */
+  cancelActiveTurn() {
     this.sessionId += 1;
     this.cleanupAudio();
-    if (this.listening && this.recognition) {
-      try { this.recognition.abort(); } catch { /* ignore */ }
-      this.listening = false;
-    }
+    this.stopRecognitionOnly();
     this.speaking = false;
+    this.speakingMsgId = null;
+  }
+
+  stop() {
+    if (this.callActive) {
+      this.endCall();
+      return;
+    }
+    this.cancelActiveTurn();
     this.onHighlight({ house: null, planet: null, chartKey: 'd1' });
     this.onStateChange({ status: 'idle' });
   }
 
   reportProgress(info, activeSession) {
     if (activeSession !== this.sessionId) return;
-    this.onStateChange({
-      status: 'synthesizing',
-      message: formatDownloadProgress(info, this.lang),
-    });
+    const msg = formatDownloadProgress(info, this.lang);
+    this.onStateChange({ status: 'synthesizing', message: msg });
+    if (this.callActive) this.emitCallState({ state: 'synthesizing', message: msg });
   }
 
-  /**
-   * Step 1: Speaks the FULL acknowledgment cue locally (0ms when cached, ~0.2s once model ready).
-   */
   async playThinkingCueFull(text, voicePref, activeSession) {
     const voiceId = resolveVoiceId(voicePref, this.lang);
     const meta = getVoiceMeta(voiceId);
+    const shortVoice = meta?.id?.split('-')[1] || voiceId;
     const cacheKey = `${voiceId}:${text}`;
     const ctx = this.ensureAudioContext();
     if (!ctx) return { outcome: 'error', error: new Error('Web Audio not supported in this browser.') };
@@ -1123,11 +1358,14 @@ export class VoiceKundaliAgent {
       }
       if (!item?.float32Pcm?.length) return { outcome: 'error', error: new Error('No audio generated.') };
 
-      const player = new RealtimePcmPlayer(ctx);
+      const player = new RealtimePcmPlayer(ctx, { muted: this.callSpeakerMuted });
       this.activePlayer = player;
       this.speaking = true;
-      this.onStateChange({ status: 'speaking', source: 'local-tts', voiceName: meta?.id?.split('-')[1] || voiceId });
-      player.pushFloat32(item.float32Pcm, item.sampleRate, { leadInSec: 0.22 });
+      this.onStateChange({ status: 'speaking', source: 'local-tts', voiceName: shortVoice });
+      if (this.callActive) {
+        this.emitCallState({ state: 'speaking', agentCaption: text, voiceName: shortVoice, message: '' });
+      }
+      player.pushFloat32(item.float32Pcm, item.sampleRate, { leadInSec: 0.14 });
       await player.waitUntilDrained();
       if (this.activePlayer === player) this.activePlayer = null;
       return { outcome: activeSession === this.sessionId ? 'ended' : 'aborted' };
@@ -1137,12 +1375,8 @@ export class VoiceKundaliAgent {
     }
   }
 
-  /**
-   * Synthesizes & schedules ALL chunks seamlessly into a single gapless RealtimePcmPlayer.
-   * Each chunk runs locally in ~0.2–0.5s — way faster than real-time playback (zero gap!).
-   */
   async speakChunkSequence({ getChunkAt, waitForMore, isDone, onResetRef }, voicePref, activeSession, opts = {}) {
-    const { firstLeadInSec = 0.22, displayText = null } = opts;
+    const { firstLeadInSec = 0.14, chart = null, msgId = null } = opts;
     const ctx = this.ensureAudioContext();
     if (!ctx) {
       this.onStateChange({ status: 'error', message: 'Web Audio not supported in this browser.' });
@@ -1151,8 +1385,9 @@ export class VoiceKundaliAgent {
 
     const voiceId = resolveVoiceId(voicePref, this.lang);
     const shortVoice = voiceId.split('-')[1] || voiceId;
-    const player = new RealtimePcmPlayer(ctx);
+    const player = new RealtimePcmPlayer(ctx, { muted: this.callSpeakerMuted });
     this.activePlayer = player;
+    this.speakingMsgId = msgId || null;
 
     let idx = 0;
     let startedAny = false;
@@ -1161,8 +1396,10 @@ export class VoiceKundaliAgent {
       if (!startedAny) {
         startedAny = true;
         this.speaking = true;
-        this.onStateChange({ status: 'speaking', source: 'local-tts', voiceName: shortVoice });
-        if (displayText !== null) this.onTranscript({ agent: displayText });
+        this.onStateChange({ status: 'speaking', source: 'local-tts', voiceName: shortVoice, msgId: this.speakingMsgId });
+        if (this.callActive) {
+          this.emitCallState({ state: 'speaking', voiceName: shortVoice, message: '' });
+        }
       }
     };
 
@@ -1187,12 +1424,11 @@ export class VoiceKundaliAgent {
         }
 
         if (!startedAny) {
-          this.onStateChange({
-            status: 'synthesizing',
-            message: this.lang === 'hi'
-              ? `आवाज़ तैयार हो रही है (${shortVoice})…`
-              : `Preparing local voice (${shortVoice})…`,
-          });
+          const prepMsg = this.lang === 'hi'
+            ? `आवाज़ तैयार हो रही है (${shortVoice})…`
+            : `Preparing local voice (${shortVoice})…`;
+          this.onStateChange({ status: 'synthesizing', message: prepMsg });
+          if (this.callActive) this.emitCallState({ state: 'synthesizing', message: prepMsg });
         }
 
         const res = await synthesizeLocalSpeech(
@@ -1203,9 +1439,20 @@ export class VoiceKundaliAgent {
         );
         if (activeSession !== this.sessionId) return 'aborted';
         if (res?.float32Pcm?.length) {
+          const focus = chart ? detectChartFocusFromText(cleanChunk, chart) : null;
           player.pushFloat32(res.float32Pcm, res.sampleRate, {
-            leadInSec: startedAny ? 0.04 : firstLeadInSec,
+            leadInSec: startedAny ? 0.03 : firstLeadInSec,
             onFirstAudio: markSpeaking,
+            onChunkStart: () => {
+              if (activeSession !== this.sessionId) return;
+              if (this.callActive) {
+                this.emitCallState({
+                  agentCaption: cleanChunk,
+                  ...(focus ? { chartHint: focus } : {}),
+                });
+              }
+              if (focus) this.onHighlight(focus);
+            },
           });
         }
         idx += 1;
@@ -1219,26 +1466,26 @@ export class VoiceKundaliAgent {
       if (activeSession !== this.sessionId) return 'aborted';
       const reason = String(err?.message || 'Local voice synthesis failed').replace(/\s+/g, ' ').trim();
       this.onStateChange({ status: 'error', message: `Voice error: ${reason}` });
+      if (this.callActive) this.emitCallState({ state: 'error', message: reason });
       return 'error';
     } finally {
       if (this.activePlayer === player) this.activePlayer = null;
+      if (this.speakingMsgId === msgId) this.speakingMsgId = null;
     }
   }
 
-  /**
-   * Speaks any complete text string in full using 100% local in-browser neural TTS (zero API key!).
-   */
-  async speakFullWithBestVoice(fullText, { house = null, planet = null, chartKey = 'd1' } = {}) {
+  async speakFullWithBestVoice(fullText, { house = null, planet = null, chartKey = 'd1', chart = null, msgId = null } = {}) {
     const activeSession = this.sessionId;
     this.cleanupAudio();
     this.speaking = true;
     this.onTranscript({ agent: fullText });
     if (house !== null || planet !== null) {
       this.onHighlight({ house, planet, chartKey });
+      if (this.callActive) this.emitCallState({ chartHint: { house, planet, chartKey } });
     }
 
     const cfg = getAIConfig();
-    const chunks = splitIntoSpeechChunks(fullText, 220, 140, this.lang);
+    const chunks = splitIntoSpeechChunks(fullText, 200, 95, this.lang);
     const out = await this.speakChunkSequence(
       {
         getChunkAt: (i) => chunks[i] || null,
@@ -1247,61 +1494,370 @@ export class VoiceKundaliAgent {
       },
       cfg.ttsVoice,
       activeSession,
-      { firstLeadInSec: 0.22, displayText: fullText }
+      { firstLeadInSec: 0.14, chart, msgId }
     );
 
     if (activeSession === this.sessionId) {
       this.cleanupAudio();
       this.speaking = false;
+      this.speakingMsgId = null;
       if (out !== 'error') this.onStateChange({ status: 'idle' });
     }
+    return out;
+  }
+
+  speakMessageById(msgId, text, meta = {}, chart = null) {
+    if (!text) return;
+    if (this.speaking && this.speakingMsgId === msgId) {
+      this.cancelActiveTurn();
+      this.onStateChange({ status: 'idle' });
+      return;
+    }
+    this.cancelActiveTurn();
+    this.unlockAudio();
+    this.speakFullWithBestVoice(text, { ...meta, chart, msgId });
   }
 
   speakFullLastAnswer() {
     if (!this.lastFullAnswer) return;
-    this.stop();
+    this.cancelActiveTurn();
     this.unlockAudio();
     this.speakFullWithBestVoice(this.lastFullAnswer, {});
   }
 
-  async speakSegments(segments) {
-    this.stop();
-    this.unlockAudio();
-    if (!segments || !segments.length) return;
-    const fullCombined = segments.map((s) => s.text).join('\n\n');
-    this.lastFullAnswer = fullCombined;
-    await this.speakFullWithBestVoice(fullCombined, {
-      house: segments[0].house ?? null,
-      planet: segments[0].planet ?? null,
-      chartKey: segments[0].chartKey || 'd1',
-    });
-  }
-
-  readKundali(chart) {
+  // ==================== Real-Time Live Voice Call ====================
+  async startCall(chart) {
     if (!chart) return;
-    this.speakSegments(buildFullReadingSegments(chart, this.lang));
+    this.cancelActiveTurn();
+    this.unlockAudio();
+    this.callActive = true;
+    this.callChart = chart;
+    this.callMicMuted = false;
+    this.callSpeakerMuted = false;
+    this.callNoSpeechCount = 0;
+    this.callStartedAt = Date.now();
+    this.callDurationSec = 0;
+
+    if (this.callTimerInterval) clearInterval(this.callTimerInterval);
+    this.callTimerInterval = setInterval(() => {
+      if (!this.callActive) return;
+      this.callDurationSec = Math.floor((Date.now() - this.callStartedAt) / 1000);
+      this.emitCallState();
+    }, 1000);
+
+    const greeting = buildCallGreeting(chart, this.lang);
+    const greetMsg = {
+      id: makeMsgId('a'),
+      role: 'agent',
+      text: greeting,
+      ts: Date.now(),
+      streaming: false,
+      house: 1,
+      planet: 'Lagna',
+      chartKey: 'd1',
+      source: 'local',
+      isCall: true,
+    };
+    this.history.push({ role: 'model', text: greeting });
+    if (this.history.length > 10) this.history = this.history.slice(-10);
+    this.lastFullAnswer = greeting;
+    this.emitChat('add', greetMsg);
+
+    const activeSession = this.sessionId;
+    this.emitCallState({
+      state: 'connecting',
+      userCaption: '',
+      agentCaption: greeting,
+      chartHint: { house: 1, planet: 'Lagna', chartKey: 'd1' },
+      message: '',
+    });
+
+    await this.speakFullWithBestVoice(greeting, {
+      house: 1,
+      planet: 'Lagna',
+      chartKey: 'd1',
+      chart,
+      msgId: greetMsg.id,
+    });
+
+    if (!this.callActive || activeSession !== this.sessionId) return;
+    const ok = await this.waitDelay(180, activeSession);
+    if (!ok || !this.callActive) return;
+
+    if (this.callMicMuted) {
+      this.emitCallState({ state: 'muted', message: '' });
+    } else if (this.recognitionSupported) {
+      this.listenForCallTurn(chart);
+    } else {
+      this.emitCallState({
+        state: 'ready',
+        message: this.lang === 'hi'
+          ? 'माइक इस ब्राउज़र में उपलब्ध नहीं है — नीचे टाइप करके लाइव बात करें।'
+          : this.lang === 'hinglish'
+            ? 'Mic is browser mein supported nahi hai — neeche type karke live baat karein.'
+            : 'Mic unavailable in this browser — type below to keep talking live!',
+      });
+    }
   }
 
-  /**
-   * 3-Step Local Neural Phone-Call Flow:
-   *   1. Speak the FULL acknowledgment cue locally ("मैं आपकी कुण्डली देख रहा हूँ, कृपया करके थोड़ा समय दीजिए।").
-   *   2. In parallel (if Gemini API key is set for text), stream unlimited LLM text live on screen.
-   *   3. After cue finishes (+160ms pause), synthesize & speak 100% of ALL text locally back-to-back!
-   *   (Works with ZERO API key too using the built-in Vedic chart engine!)
-   */
-  async askText(query, chart) {
+  endCall() {
+    if (this.callTimerInterval) {
+      clearInterval(this.callTimerInterval);
+      this.callTimerInterval = null;
+    }
+    const wasActive = this.callActive;
+    this.callActive = false;
+    this.callChart = null;
+    this.callNoSpeechCount = 0;
+    this.cancelActiveTurn();
+    this.onHighlight({ house: null, planet: null, chartKey: 'd1' });
+    this.onStateChange({ status: 'idle' });
+    if (wasActive) {
+      this.emitCallState({ state: 'ended', message: '' });
+    }
+  }
+
+  toggleCallMicMute(chart = null) {
+    if (!this.callActive) return;
+    this.callMicMuted = !this.callMicMuted;
+    if (this.callMicMuted) {
+      this.stopRecognitionOnly();
+      if (!this.speaking) {
+        this.emitCallState({ state: 'muted', message: '' });
+        this.onStateChange({ status: 'idle' });
+      } else {
+        this.emitCallState();
+      }
+    } else {
+      this.callNoSpeechCount = 0;
+      if (!this.speaking && this.recognitionSupported) {
+        this.listenForCallTurn(chart || this.callChart);
+      } else {
+        this.emitCallState({ state: this.speaking ? 'speaking' : 'ready' });
+      }
+    }
+  }
+
+  toggleCallSpeakerMute() {
+    this.callSpeakerMuted = !this.callSpeakerMuted;
+    if (this.activePlayer) {
+      this.activePlayer.setMuted(this.callSpeakerMuted);
+    }
+    this.emitCallState();
+  }
+
+  interruptAndListen(chart = null) {
+    const activeChart = chart || this.callChart;
+    if (!activeChart) return;
+    this.unlockAudio();
+    if (!this.callActive) {
+      this.startListening(activeChart);
+      return;
+    }
+    this.cancelActiveTurn();
+    this.callMicMuted = false;
+    this.callNoSpeechCount = 0;
+    if (this.recognitionSupported) {
+      this.listenForCallTurn(activeChart);
+    } else {
+      this.emitCallState({
+        state: 'ready',
+        message: this.lang === 'hi'
+          ? 'नीचे अपना सवाल लिखें।'
+          : 'Type your question below to continue.',
+      });
+    }
+  }
+
+  async sendInCallText(query, chart = null) {
+    const activeChart = chart || this.callChart;
+    const clean = String(query || '').trim();
+    if (!clean || !activeChart) return;
+    this.unlockAudio();
+    await this.askText(clean, activeChart, { isCall: this.callActive, speak: true });
+  }
+
+  listenForCallTurn(chart) {
+    if (!this.callActive || !chart) return;
+    if (!this.recognitionSupported) {
+      this.emitCallState({ state: 'ready' });
+      return;
+    }
+    this.stopRecognitionOnly();
+    const currentSession = this.sessionId;
+    const rec = new this.RecClass();
+    rec.lang = this.lang === 'hi' ? 'hi-IN' : 'en-IN';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    this.recognition = rec;
+
+    let finalHeard = '';
+    let lastInterim = '';
+    let handled = false;
+
+    const clearSilence = () => {
+      if (this.micSilenceTimer) {
+        clearTimeout(this.micSilenceTimer);
+        this.micSilenceTimer = null;
+      }
+    };
+
+    const finishWithSpeech = () => {
+      if (handled || !this.callActive || currentSession !== this.sessionId) return;
+      const heard = (finalHeard || lastInterim).trim();
+      clearSilence();
+      this.listening = false;
+      this.recognition = null;
+      if (heard) {
+        handled = true;
+        this.callNoSpeechCount = 0;
+        this.askText(heard, chart, { isCall: true, speak: true });
+      } else if (!this.callMicMuted && this.callNoSpeechCount < 3) {
+        this.callNoSpeechCount += 1;
+        this.waitDelay(320, currentSession).then((ok) => {
+          if (ok && this.callActive && !this.callMicMuted && !this.speaking) {
+            this.listenForCallTurn(chart);
+          }
+        });
+      } else {
+        this.emitCallState({
+          state: 'ready',
+          userCaption: '',
+          message: this.lang === 'hi'
+            ? 'बोलने के लिए Speak दबाएं या नीचे लिखें।'
+            : this.lang === 'hinglish'
+              ? 'Bolne ke liye Speak dabao ya neeche type karo.'
+              : 'Tap Speak when ready, or type below.',
+        });
+        this.onStateChange({ status: 'idle' });
+      }
+    };
+
+    rec.onstart = () => {
+      if (!this.callActive || currentSession !== this.sessionId) return;
+      this.listening = true;
+      this.onStateChange({ status: 'listening' });
+      this.emitCallState({
+        state: 'listening',
+        userCaption: this.lang === 'hi'
+          ? 'सुन रहा हूँ… बोलिए'
+          : this.lang === 'hinglish'
+            ? 'Sun raha hoon… boliye'
+            : 'Listening… go ahead',
+        message: '',
+      });
+    };
+
+    rec.onresult = (event) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const piece = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalHeard += piece;
+        else interim += piece;
+      }
+      if (interim.trim()) lastInterim = interim.trim();
+      const display = (finalHeard || interim).trim();
+      if (display) {
+        this.callNoSpeechCount = 0;
+        this.emitCallState({ userCaption: display });
+        this.onTranscript({ user: display });
+      }
+
+      clearSilence();
+      if (display) {
+        // 1050ms natural end-of-sentence pause
+        this.micSilenceTimer = setTimeout(() => {
+          try { rec.stop(); } catch { /* ignore */ }
+        }, 1050);
+      }
+    };
+
+    rec.onerror = (event) => {
+      clearSilence();
+      this.listening = false;
+      this.recognition = null;
+      const err = event.error;
+      if (err === 'aborted' || !this.callActive || currentSession !== this.sessionId) return;
+      if (err === 'no-speech') {
+        finishWithSpeech();
+        return;
+      }
+      handled = true;
+      const msg = err === 'not-allowed' || err === 'service-not-allowed'
+        ? (this.lang === 'hi' ? 'माइक की अनुमति बंद है — Allow करें या नीचे टाइप करके बात करें।' : 'Microphone blocked — allow mic or type below during the call.')
+        : (this.lang === 'hi' ? 'माइक में समस्या आई — Speak दबाएं या नीचे टाइप करें।' : 'Mic hiccup — tap Speak or type below.');
+      this.emitCallState({ state: 'ready', message: msg });
+      this.onStateChange({ status: 'error', message: msg });
+    };
+
+    rec.onend = () => finishWithSpeech();
+
+    try {
+      rec.start();
+    } catch {
+      clearSilence();
+      this.listening = false;
+      this.recognition = null;
+      this.emitCallState({ state: 'ready', message: 'Tap Speak to resume microphone.' });
+    }
+  }
+
+  // ==================== Real-Time Chat + Call Answer Pipeline ====================
+  async askText(query, chart, { isCall = false, speak = true } = {}) {
     const clean = (query || '').trim();
     if (!chart || !clean) return;
 
-    this.stop();
-    this.unlockAudio();
+    this.cancelActiveTurn();
+    if (speak) this.unlockAudio();
     const currentSession = this.sessionId;
     const aiCfg = getAIConfig();
+    const shouldSpeak = Boolean(speak || isCall || this.autoSpeakChat);
+
+    // Emit user bubble immediately (zero perceived lag!)
+    const userMsg = {
+      id: makeMsgId('u'),
+      role: 'user',
+      text: clean,
+      ts: Date.now(),
+      isCall,
+    };
+    this.emitChat('add', userMsg);
+    this.onTranscript({ user: clean, agent: '' });
+
+    // Create streaming placeholder bubble for Acharya
+    const agentMsg = {
+      id: makeMsgId('a'),
+      role: 'agent',
+      text: '',
+      ts: Date.now(),
+      streaming: Boolean(aiCfg.apiKey),
+      house: null,
+      planet: null,
+      chartKey: 'd1',
+      source: aiCfg.apiKey ? 'gemini-text' : 'local',
+      isCall,
+    };
+    this.emitChat('add', agentMsg);
+
+    // Handle explicit hangup during a live call smoothly
+    if (isCall && isHangupIntent(clean)) {
+      const bye = buildCallGoodbye(this.lang);
+      agentMsg.text = bye;
+      agentMsg.streaming = false;
+      this.emitChat('update', { ...agentMsg });
+      this.emitCallState({ state: 'speaking', userCaption: clean, agentCaption: bye });
+      if (shouldSpeak) {
+        await this.speakFullWithBestVoice(bye, { chart, msgId: agentMsg.id });
+      }
+      if (this.callActive && currentSession === this.sessionId) this.endCall();
+      return;
+    }
 
     if (aiCfg.apiKey) {
       const cue = getThinkingCue(this.lang);
       this.onStateChange({ status: 'thinking', message: cue });
-      this.onTranscript({ user: clean, agent: cue });
+      if (isCall) this.emitCallState({ state: 'thinking', userCaption: clean, agentCaption: cue, message: '' });
 
       const abortCtrl = new AbortController();
       this.ttsAbort = abortCtrl;
@@ -1323,12 +1879,13 @@ export class VoiceKundaliAgent {
         return new Promise((resolve) => chunkWaiters.push(resolve));
       };
 
-      // Step 1: Full acknowledgment cue via local neural TTS (downloads voice once with progress if needed)
-      const cuePromise = this.playThinkingCueFull(cue, aiCfg.ttsVoice, currentSession);
+      const cuePromise = shouldSpeak
+        ? this.playThinkingCueFull(cue, aiCfg.ttsVoice, currentSession)
+        : Promise.resolve({ outcome: 'skipped' });
 
-      // Step 2: Stream unlimited Gemini text answer in parallel
       const llmPromise = askGeminiWithChart(clean, chart, this.lang, aiCfg, this.history, {
         signal: abortCtrl.signal,
+        isCall,
         onReset: () => {
           pendingChunks.length = 0;
           needsReset = true;
@@ -1336,7 +1893,12 @@ export class VoiceKundaliAgent {
         onDelta: (partialText) => {
           if (currentSession !== this.sessionId) return;
           streamedText = partialText;
+          agentMsg.text = partialText;
+          this.emitChat('update', { ...agentMsg });
           this.onTranscript({ agent: partialText });
+          if (isCall && !this.speaking) {
+            this.emitCallState({ agentCaption: partialText.slice(0, 180) });
+          }
         },
         onSentenceReady: (sentence) => {
           if (currentSession !== this.sessionId || !sentence) return;
@@ -1348,10 +1910,19 @@ export class VoiceKundaliAgent {
           if (currentSession !== this.sessionId) return null;
           this.history.push({ role: 'user', text: clean });
           this.history.push({ role: 'model', text: aiRes.text });
-          if (this.history.length > 8) this.history = this.history.slice(-8);
+          if (this.history.length > 10) this.history = this.history.slice(-10);
           this.lastFullAnswer = aiRes.text;
+
+          agentMsg.text = aiRes.text;
+          agentMsg.streaming = false;
+          agentMsg.house = aiRes.house;
+          agentMsg.planet = aiRes.planet;
+          agentMsg.chartKey = aiRes.chartKey;
+          this.emitChat('update', { ...agentMsg });
+
           if (aiRes.house !== null || aiRes.planet !== null) {
             this.onHighlight({ house: aiRes.house, planet: aiRes.planet, chartKey: aiRes.chartKey });
+            if (isCall) this.emitCallState({ chartHint: { house: aiRes.house, planet: aiRes.planet, chartKey: aiRes.chartKey } });
           }
           streamDone = true;
           wakeWaiters(true);
@@ -1368,72 +1939,139 @@ export class VoiceKundaliAgent {
       const cueRes = await cuePromise;
       if (cueRes.outcome === 'aborted' || currentSession !== this.sessionId) return;
 
-      if (cueRes.outcome === 'error' && cueRes.error) {
-        this.onStateChange({ status: 'error', message: `Voice error: ${cueRes.error.message}` });
-      }
+      if (shouldSpeak) {
+        if (cueRes.outcome === 'error' && cueRes.error) {
+          this.onStateChange({ status: 'error', message: `Voice error: ${cueRes.error.message}` });
+          if (isCall) this.emitCallState({ state: 'error', message: cueRes.error.message });
+        }
+        const pausedOk = await this.waitDelay(120, currentSession);
+        if (!pausedOk) return;
 
-      const pausedOk = await this.waitDelay(160, currentSession);
-      if (!pausedOk) return;
+        if (!pendingChunks.length && !streamDone && cueRes.outcome === 'ended') {
+          this.onStateChange({ status: 'thinking', message: cue });
+          if (isCall) this.emitCallState({ state: 'thinking', message: '' });
+        }
 
-      if (!pendingChunks.length && !streamDone && cueRes.outcome === 'ended') {
-        this.onStateChange({ status: 'thinking', message: cue });
-      }
-
-      // Step 3: Speak ALL streamed chunks seamlessly with local neural voice
-      const playOut = await this.speakChunkSequence(
-        {
-          getChunkAt: (i) => pendingChunks[i] || null,
-          waitForMore,
-          isDone: () => streamDone,
-          onResetRef: {
-            consumeReset: () => {
-              if (needsReset) { needsReset = false; return true; }
-              return false;
+        await this.speakChunkSequence(
+          {
+            getChunkAt: (i) => pendingChunks[i] || null,
+            waitForMore,
+            isDone: () => streamDone,
+            onResetRef: {
+              consumeReset: () => {
+                if (needsReset) { needsReset = false; return true; }
+                return false;
+              },
             },
           },
-        },
-        aiCfg.ttsVoice,
-        currentSession,
-        { firstLeadInSec: cueRes.outcome === 'ended' ? 0.08 : 0.22 }
-      );
+          aiCfg.ttsVoice,
+          currentSession,
+          { firstLeadInSec: cueRes.outcome === 'ended' ? 0.06 : 0.14, chart, msgId: agentMsg.id }
+        );
+      }
 
       const llmRes = await llmPromise;
       if (currentSession !== this.sessionId) return;
 
       if (streamErrored && llmRes?.error) {
-        const notice = this.lang === 'hi'
-          ? `[AI त्रुटि: ${llmRes.error.message}]`
-          : `[AI unavailable: ${llmRes.error.message}]`;
         if (!streamedText) {
           const localRes = answerVoiceQuestion(clean, chart, this.lang);
           const localText = localRes.isFullReading ? localRes.segments.map((s) => s.text).join('\n\n') : localRes.text;
           this.lastFullAnswer = localText;
-          await this.speakFullWithBestVoice(localText, {
-            house: localRes.house,
-            planet: localRes.planet,
-            chartKey: localRes.chartKey || 'd1',
-          });
+          agentMsg.text = localText;
+          agentMsg.streaming = false;
+          agentMsg.source = 'local';
+          agentMsg.house = localRes.house ?? null;
+          agentMsg.planet = localRes.planet ?? null;
+          agentMsg.chartKey = localRes.chartKey || 'd1';
+          this.emitChat('update', { ...agentMsg });
+          if (shouldSpeak) {
+            await this.speakFullWithBestVoice(localText, {
+              house: agentMsg.house,
+              planet: agentMsg.planet,
+              chartKey: agentMsg.chartKey,
+              chart,
+              msgId: agentMsg.id,
+            });
+          }
+        } else {
+          agentMsg.streaming = false;
+          this.emitChat('update', { ...agentMsg });
         }
+        const notice = this.lang === 'hi'
+          ? `[AI ऑफलाइन, लोकल उत्तर दिखाया गया: ${llmRes.error.message}]`
+          : `[AI unavailable, answered locally: ${llmRes.error.message}]`;
         this.onStateChange({ status: 'error', message: notice });
-        return;
       }
 
       this.cleanupAudio();
       this.speaking = false;
-      if (playOut !== 'error') this.onStateChange({ status: 'idle' });
+      this.speakingMsgId = null;
+
+      if (isCall && this.callActive && currentSession === this.sessionId) {
+        this.afterCallReply(chart, currentSession);
+      } else if (!streamErrored) {
+        this.onStateChange({ status: 'idle' });
+      }
       return;
     }
 
-    // No API key: instant local chart consultation + 100% local neural voice!
-    this.onTranscript({ user: clean, agent: '' });
+    // Zero-API Instant Local Chart Consultation + 100% Local Neural Voice!
     const res = answerVoiceQuestion(clean, chart, this.lang);
     const fullText = res.isFullReading ? res.segments.map((s) => s.text).join('\n\n') : res.text;
+    const focus = res.house !== null || res.planet !== null
+      ? { house: res.house ?? null, planet: res.planet ?? null, chartKey: res.chartKey || 'd1' }
+      : detectChartFocusFromText(fullText, chart);
+
+    this.history.push({ role: 'user', text: clean });
+    this.history.push({ role: 'model', text: fullText });
+    if (this.history.length > 10) this.history = this.history.slice(-10);
     this.lastFullAnswer = fullText;
-    await this.speakFullWithBestVoice(fullText, {
-      house: res.house,
-      planet: res.planet,
-      chartKey: res.chartKey || 'd1',
-    });
+
+    agentMsg.text = fullText;
+    agentMsg.streaming = false;
+    agentMsg.house = focus?.house ?? null;
+    agentMsg.planet = focus?.planet ?? null;
+    agentMsg.chartKey = focus?.chartKey || 'd1';
+    this.emitChat('update', { ...agentMsg });
+
+    if (focus) {
+      this.onHighlight(focus);
+      if (isCall) this.emitCallState({ chartHint: focus });
+    }
+    if (isCall) this.emitCallState({ userCaption: clean, agentCaption: fullText });
+
+    if (shouldSpeak) {
+      await this.speakFullWithBestVoice(fullText, {
+        house: agentMsg.house,
+        planet: agentMsg.planet,
+        chartKey: agentMsg.chartKey,
+        chart,
+        msgId: agentMsg.id,
+      });
+    } else {
+      this.onTranscript({ agent: fullText });
+      this.onStateChange({ status: 'idle' });
+    }
+
+    if (isCall && this.callActive && currentSession === this.sessionId) {
+      if (res.isGoodbye) this.endCall();
+      else this.afterCallReply(chart, currentSession);
+    }
+  }
+
+  async afterCallReply(chart, activeSession) {
+    const ok = await this.waitDelay(220, activeSession);
+    if (!ok || !this.callActive) return;
+    if (this.callMicMuted) {
+      this.emitCallState({ state: 'muted', message: '' });
+      this.onStateChange({ status: 'idle' });
+    } else if (this.recognitionSupported) {
+      this.listenForCallTurn(chart);
+    } else {
+      this.emitCallState({ state: 'ready', message: '' });
+      this.onStateChange({ status: 'idle' });
+    }
   }
 
   startListening(chart) {
@@ -1447,7 +2085,12 @@ export class VoiceKundaliAgent {
       return;
     }
 
-    this.stop();
+    if (this.callActive) {
+      this.interruptAndListen(chart);
+      return;
+    }
+
+    this.cancelActiveTurn();
     this.unlockAudio();
     const rec = new this.RecClass();
     rec.lang = this.lang === 'hi' ? 'hi-IN' : 'en-IN';
@@ -1472,9 +2115,10 @@ export class VoiceKundaliAgent {
       const heard = (finalHeard || lastInterim).trim();
       clearSilence();
       this.listening = false;
+      this.recognition = null;
       if (heard) {
         handled = true;
-        this.askText(heard, chart);
+        this.askText(heard, chart, { isCall: false, speak: true });
       } else if (!this.speaking) {
         this.onStateChange({ status: 'idle' });
       }
@@ -1504,13 +2148,14 @@ export class VoiceKundaliAgent {
       if (display) {
         this.micSilenceTimer = setTimeout(() => {
           try { rec.stop(); } catch { /* ignore */ }
-        }, 1100);
+        }, 1050);
       }
     };
 
     rec.onerror = (event) => {
       clearSilence();
       this.listening = false;
+      this.recognition = null;
       const err = event.error;
       const msg = err === 'not-allowed' || err === 'service-not-allowed'
         ? (this.lang === 'hi' ? 'माइक की अनुमति बंद है। ब्राउज़र सेटिंग में Microphone Allow करें।' : 'Microphone permission denied. Please allow microphone access.')
@@ -1520,15 +2165,14 @@ export class VoiceKundaliAgent {
       this.onStateChange({ status: 'error', message: msg });
     };
 
-    rec.onend = () => {
-      finishWithSpeech();
-    };
+    rec.onend = () => finishWithSpeech();
 
     try {
       rec.start();
     } catch {
       clearSilence();
       this.listening = false;
+      this.recognition = null;
       this.onStateChange({
         status: 'error',
         message: this.lang === 'hi' ? 'माइक शुरू नहीं हो सका।' : 'Unable to start microphone.',
@@ -1536,3 +2180,4 @@ export class VoiceKundaliAgent {
     }
   }
 }
+
